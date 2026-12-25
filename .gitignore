@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+
+# Local outputs & downloaded large GWAS caches (kept out of git)
+outputs/
+h2p_*/
+data/downloads/
+*.tsv.bgz
+*.part
+
+# OS / IDE / Notebook scratch
+.DS_Store
+.ipynb_checkpoints/
+.vscode/
+.idea/
+Adjustment_*.csv
+max_expression*.csv
