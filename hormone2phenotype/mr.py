@@ -16,6 +16,7 @@ Supports two execution modes:
 from __future__ import annotations
 
 import gzip
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -110,17 +111,22 @@ def _read_gwas(
     keep_snps: Optional[Set[str]] = None,
     keep_chrpos: Optional[Set[Tuple[str, int]]] = None,
 ) -> pd.DataFrame:
-    """Fast streaming GWAS reader supporting standard, GWAMA, FinnGen, and Neale UKB formats."""
+    """Fast, low-memory line-streaming GWAS reader for GWAMA, GWAS Catalog, FinnGen, and Neale UKB formats."""
+    with open(path, "rb") as fb:
+        is_gz = fb.read(2) == b"\x1f\x8b"
+    opener = (lambda p: gzip.open(p, "rt", errors="replace")) if is_gz else (lambda p: open(p, "r", errors="replace"))
+
     hdr_line = _open_text_head(path)
     if "\t" in hdr_line:
         sep = "\t"
+        split_fn = lambda s: s.rstrip("\r\n").split("\t")
     elif "," in hdr_line:
         sep = ","
+        split_fn = lambda s: s.rstrip("\r\n").split(",")
     else:
-        sep = r"\s+"
-    cols = hdr_line.strip().split("\t") if sep == "\t" else (
-        hdr_line.strip().split(",") if sep == "," else hdr_line.strip().split()
-    )
+        sep = None
+        split_fn = lambda s: s.split()
+    cols = split_fn(hdr_line)
 
     snp = _detect_col(cols, ("snp", "rsid", "rsids", "rs_number", "variant_id", "markername", "id"))
     variant_col = _detect_col(cols, ("variant",))
@@ -141,104 +147,122 @@ def _read_gwas(
     if missing:
         raise ValueError(f"GWAS file {path} missing required columns: {missing} (found {cols})")
 
-    usecols = sorted({c for c in (snp, variant_col, beta, se, pval, ea, oa, chrom, pos, eaf) if c is not None})
-    with open(path, "rb") as fb:
-        comp = "gzip" if fb.read(2) == b"\x1f\x8b" else None
-
-    frames: List[pd.DataFrame] = []
-    reader = pd.read_csv(
-        path,
-        sep=sep,
-        usecols=usecols,
-        compression=comp,
-        chunksize=500_000,
-        low_memory=False,
+    cidx = {c: i for i, c in enumerate(cols)}
+    i_b = cidx[beta]
+    i_se = cidx[se]
+    i_p = cidx[pval]
+    i_eaf = cidx[eaf] if eaf is not None else None
+    keep_cp_str: Optional[Set[str]] = (
+        {f"{str(c).replace('chr', '')}:{int(p)}" for c, p in keep_chrpos}
+        if keep_chrpos is not None
+        else None
     )
-    for ch in reader:
-        if max_pval is not None:
-            pv = pd.to_numeric(ch[pval], errors="coerce")
-            ch = ch[pv < max_pval]
-            if ch.empty:
-                continue
 
-        if is_neale:
-            vs = ch[variant_col].astype(str).str.split(":", expand=True)
-            if vs.shape[1] < 4:
-                continue
-            ch = ch.copy()
-            ch["_chr"] = vs[0].str.replace("^chr", "", regex=True)
-            ch["_pos"] = pd.to_numeric(vs[1], errors="coerce")
-            ch["_oa"] = vs[2].str.upper()
-            ch["_ea"] = vs[3].str.upper()
-            ch["_snp"] = ch["_chr"] + ":" + ch["_pos"].astype("Int64").astype(str)
-            if keep_chrpos is not None:
-                mask = [
-                    (c, int(p)) in keep_chrpos if pd.notna(p) else False
-                    for c, p in zip(ch["_chr"], ch["_pos"])
-                ]
-                ch = ch[mask]
-                if ch.empty:
+    rows = []
+    if is_neale:
+        i_v = cidx[variant_col]
+        min_len = max(i_v, i_b, i_se, i_p) + 1
+        with opener(path) as f:
+            _ = f.readline()
+            for line in f:
+                parts = split_fn(line)
+                if len(parts) < min_len:
                     continue
-            out = pd.DataFrame({
-                "SNP": ch["_snp"],
-                "chr": ch["_chr"],
-                "pos": ch["_pos"],
-                "beta": pd.to_numeric(ch[beta], errors="coerce"),
-                "se": pd.to_numeric(ch[se], errors="coerce"),
-                "pval": pd.to_numeric(ch[pval], errors="coerce"),
-                "ea": ch["_ea"],
-                "oa": ch["_oa"],
-            })
-        else:
-            if keep_snps is not None:
-                s_ser = ch[snp].astype(str)
-                direct = s_ser.isin(keep_snps)
-                has_comma = s_ser.str.contains(",", regex=False)
-                if has_comma.any():
-                    sub_c = ch[direct | has_comma].copy()
-                    if sub_c.empty:
+                vtok = parts[i_v]
+                sp_v = vtok.split(":")
+                if len(sp_v) < 4:
+                    continue
+                c_tok = sp_v[0][3:] if sp_v[0].startswith("chr") else sp_v[0]
+                cp_key = f"{c_tok}:{sp_v[1]}"
+                if keep_cp_str is not None and cp_key not in keep_cp_str:
+                    continue
+                try:
+                    pv = float(parts[i_p])
+                    if max_pval is not None and not (pv < max_pval):
                         continue
-                    # Expand comma-separated rsids (e.g. FinnGen) only on matching rows
-                    matched_rows = []
-                    for _, r in sub_c.iterrows():
-                        raw_s = str(r[snp])
-                        if raw_s in keep_snps:
-                            matched_rows.append(r)
-                        elif "," in raw_s:
-                            for tok in raw_s.split(","):
-                                if tok in keep_snps:
-                                    r2 = r.copy()
-                                    r2[snp] = tok
-                                    matched_rows.append(r2)
-                                    break
-                    if not matched_rows:
+                    bv = float(parts[i_b])
+                    sv = float(parts[i_se])
+                    if not (math.isfinite(bv) and math.isfinite(sv) and math.isfinite(pv) and sv > 0.0 and bv != 0.0):
                         continue
-                    ch = pd.DataFrame(matched_rows)
-                else:
-                    ch = ch[direct]
-                    if ch.empty:
+                    pos_i = int(float(sp_v[1]))
+                except ValueError:
+                    continue
+                eaf_v = float("nan")
+                if i_eaf is not None and i_eaf < len(parts):
+                    try:
+                        eaf_v = float(parts[i_eaf])
+                    except ValueError:
+                        pass
+                rows.append((cp_key, c_tok, pos_i, bv, sv, pv, sp_v[3].upper(), sp_v[2].upper(), eaf_v))
+    else:
+        i_snp = cidx[snp]
+        i_ea = cidx[ea]
+        i_oa = cidx[oa]
+        i_chr = cidx[chrom] if chrom is not None else None
+        i_pos = cidx[pos] if pos is not None else None
+        min_len = max(i_snp, i_b, i_se, i_p, i_ea, i_oa) + 1
+        with opener(path) as f:
+            _ = f.readline()
+            for line in f:
+                parts = split_fn(line)
+                if len(parts) < min_len:
+                    continue
+                raw_snp = parts[i_snp]
+                matched_snp = raw_snp
+                if keep_snps is not None:
+                    if raw_snp in keep_snps:
+                        matched_snp = raw_snp
+                    elif "," in raw_snp:
+                        found = None
+                        for tok in raw_snp.split(","):
+                            if tok in keep_snps:
+                                found = tok
+                                break
+                        if found is None:
+                            continue
+                        matched_snp = found
+                    elif keep_cp_str is not None and i_chr is not None and i_pos is not None:
+                        c_raw = parts[i_chr]
+                        c_tok = c_raw[3:] if c_raw.startswith("chr") else c_raw
+                        if f"{c_tok}:{parts[i_pos]}" not in keep_cp_str:
+                            continue
+                    else:
                         continue
+                try:
+                    pv = float(parts[i_p])
+                    if max_pval is not None and not (pv < max_pval):
+                        continue
+                    bv = float(parts[i_b])
+                    sv = float(parts[i_se])
+                    if not (math.isfinite(bv) and math.isfinite(sv) and math.isfinite(pv) and sv > 0.0 and bv != 0.0):
+                        continue
+                except ValueError:
+                    continue
+                c_val = ""
+                p_val = float("nan")
+                if i_chr is not None and i_pos is not None and i_chr < len(parts) and i_pos < len(parts):
+                    c_raw = parts[i_chr]
+                    c_val = c_raw[3:] if c_raw.startswith("chr") else c_raw
+                    try:
+                        p_val = float(parts[i_pos])
+                    except ValueError:
+                        pass
+                eaf_v = float("nan")
+                if i_eaf is not None and i_eaf < len(parts):
+                    try:
+                        eaf_v = float(parts[i_eaf])
+                    except ValueError:
+                        pass
+                rows.append((matched_snp, c_val, p_val, bv, sv, pv, parts[i_ea].upper(), parts[i_oa].upper(), eaf_v))
 
-            out = pd.DataFrame({
-                "SNP": ch[snp].astype(str),
-                "beta": pd.to_numeric(ch[beta], errors="coerce"),
-                "se": pd.to_numeric(ch[se], errors="coerce"),
-                "pval": pd.to_numeric(ch[pval], errors="coerce"),
-                "ea": ch[ea].astype(str).str.upper(),
-                "oa": ch[oa].astype(str).str.upper(),
-            })
-            if chrom and pos:
-                out["chr"] = ch[chrom].astype(str).str.replace("^chr", "", regex=True)
-                out["pos"] = pd.to_numeric(ch[pos], errors="coerce")
-        if eaf and eaf in ch.columns:
-            out["eaf"] = pd.to_numeric(ch[eaf], errors="coerce")
-        out = out.dropna(subset=["SNP", "beta", "se", "pval"])
-        if not out.empty:
-            frames.append(out)
-
-    if not frames:
-        return pd.DataFrame(columns=["SNP", "beta", "se", "pval", "ea", "oa"])
-    return pd.concat(frames, ignore_index=True)
+    if not rows:
+        return pd.DataFrame(columns=["SNP", "chr", "pos", "beta", "se", "pval", "ea", "oa", "eaf"])
+    out = pd.DataFrame(rows, columns=["SNP", "chr", "pos", "beta", "se", "pval", "ea", "oa", "eaf"])
+    if out["chr"].eq("").all():
+        out = out.drop(columns=["chr", "pos"])
+    if out["eaf"].isna().all():
+        out = out.drop(columns=["eaf"])
+    return out
 
 
 def _distance_clump(df: pd.DataFrame, window_kb: int = 10_000) -> pd.DataFrame:
@@ -375,8 +399,12 @@ def _run_live_gwas_mr(
 
     need_snps = set(pool_exp["SNP"])
     need_cp = (
-        set(zip(pool_exp["chr"].astype(str), pool_exp["pos"].astype(int)))
-        if ("chr" in pool_exp.columns and "pos" in pool_exp.columns and not pool_exp["pos"].isna().all())
+        {
+            (str(c), int(p))
+            for c, p in zip(pool_exp["chr"], pool_exp["pos"])
+            if pd.notna(p) and str(c) != ""
+        }
+        if ("chr" in pool_exp.columns and "pos" in pool_exp.columns)
         else None
     )
     out_df = _read_gwas(cfg.paths.outcome_gwas_path, keep_snps=need_snps, keep_chrpos=need_cp)
@@ -386,11 +414,11 @@ def _run_live_gwas_mr(
             mode_note=f"No instrument SNPs matched outcome GWAS {cfg.paths.outcome_gwas_path.name}.",
         )
 
-    # Support chr:pos matching if outcome used Neale UKB variant IDs
+    # Support chr:pos matching if outcome used Neale UKB chr:pos IDs
     if not set(pool_exp["SNP"]).intersection(set(out_df["SNP"])) and "chr" in out_df.columns and "chr" in pool_exp.columns:
-        pool_exp = pool_exp.copy()
+        pool_exp = pool_exp.dropna(subset=["pos"]).copy()
         pool_exp["SNP"] = pool_exp["chr"].astype(str) + ":" + pool_exp["pos"].astype(int).astype(str)
-        clumped_gw = clumped_gw.copy()
+        clumped_gw = clumped_gw.dropna(subset=["pos"]).copy()
         clumped_gw["SNP"] = clumped_gw["chr"].astype(str) + ":" + clumped_gw["pos"].astype(int).astype(str)
 
     harm_gw = _harmonise(clumped_gw, out_df) if not clumped_gw.empty else pd.DataFrame()
@@ -744,6 +772,11 @@ def run_mr_stage(
     sex: str,
 ) -> MRResult:
     """Execute Stage 1 (live custom GWAS if supplied, otherwise cached Biobank MR)."""
+    if cfg.skip_mr:
+        return MRResult(
+            status="unavailable",
+            mode_note="Skipped MR stage (atlas-only mode requested).",
+        )
     if cfg.paths.exposure_gwas_path and cfg.paths.outcome_gwas_path:
         return _run_live_gwas_mr(cfg, hormone, phenotype, sex)
     return _run_cached_mr(cfg, hormone, phenotype, sex)

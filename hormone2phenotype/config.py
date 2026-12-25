@@ -182,6 +182,7 @@ class RunConfig:
     h2c_use_precomputed: bool = True
 
     # MR parameters (default: 1000G EUR standard)
+    skip_mr: bool = False
     pval_threshold: float = 5e-8
     clump_kb: int = 10_000
     clump_r2: float = 0.001

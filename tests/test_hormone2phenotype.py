@@ -32,11 +32,20 @@ def test_registry_resolution():
 
 
 def test_dataset_catalog_and_bundled_reference():
+    from hormone2phenotype import DEMO_GWAS_PRESETS, get_demo_gwas_pair, list_supported_phenotypes
+
     ds = list_available_datasets()
-    assert len(ds) >= 12
+    assert len(ds) >= 30
     assert "cortisol" in set(ds["key"])
     assert "depression_ukb_female" in set(ds["key"])
+    assert "alzheimers_finngen_r13" in set(ds["key"])
+    assert "breast_cancer_ukb_female" in set(ds["key"])
     assert "female_endocrine_axis" in set(ds["key"])
+    assert len(list_supported_phenotypes()) >= 19
+    assert len(DEMO_GWAS_PRESETS) >= 9
+
+    ep, op, pr = get_demo_gwas_pair("shbg_bmi_ukb_female", verbose=False)
+    assert ep.exists() and op.exists() and pr.phenotype == "metabolic_bmi"
 
     paths = DataPaths.discover()
     assert paths.htc_csv is not None and paths.htc_csv.exists()

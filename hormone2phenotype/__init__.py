@@ -16,13 +16,16 @@ __version__ = "0.2.0"
 
 from .config import RunConfig, DataPaths
 from .datasets import (
+    DEMO_GWAS_PRESETS,
     PUBLIC_GWAS_CATALOG,
     PUBLIC_H5AD_CATALOG,
     download_file,
     download_gwas,
     ensure_reference_data,
+    get_demo_gwas_pair,
     get_demo_h5ad_path,
     list_available_datasets,
+    list_demo_gwas_presets,
     load_demo_h5ad,
 )
 from .h2c_bridge import (
@@ -50,9 +53,12 @@ __all__ = [
     "is_hormone2cell_available",
     "prepare_anndata_for_hormone2cell",
     "run_hormone2cell",
+    "DEMO_GWAS_PRESETS",
     "PUBLIC_GWAS_CATALOG",
     "PUBLIC_H5AD_CATALOG",
     "list_available_datasets",
+    "list_demo_gwas_presets",
+    "get_demo_gwas_pair",
     "download_file",
     "download_gwas",
     "get_demo_h5ad_path",

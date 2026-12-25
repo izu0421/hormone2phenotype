@@ -12,12 +12,16 @@ plus machine-readable TSV tables inside the `hormone2phenotype` output folder.
 
 from __future__ import annotations
 
+from contextlib import redirect_stdout
 from dataclasses import dataclass, field
+import io
 from pathlib import Path
+import sys
 from typing import Dict, List, Optional
 import tempfile
 import numpy as np
 import pandas as pd
+import scipy.sparse as sp
 
 from .registry import HormoneSpec
 
@@ -75,13 +79,19 @@ def prepare_anndata_for_hormone2cell(
     """
     a = adata.copy()
 
-    # Use raw counts if .X looks log-normalised and .raw has counts
-    try:
-        x_max = float(a.X.data.max()) if hasattr(a.X, "data") and a.X.data.size > 0 else float(np.max(a.X))
-    except Exception:
-        x_max = 0.0
-    if x_max <= 100 and a.raw is not None:
+    # Safely inspect max expression on sparse OR dense numpy X (avoids memoryview .size crash!)
+    def _max_val(mat) -> float:
+        if sp.issparse(mat):
+            return float(mat.data.max()) if mat.data.size > 0 else 0.0
+        arr = np.asarray(mat)
+        return float(np.nanmax(arr)) if arr.size > 0 else 0.0
+
+    if _max_val(a.X) <= 100 and a.raw is not None and _max_val(a.raw.X) > 100:
         a = a.raw.to_adata()
+
+    # hormone2cell.check_count_data assumes CSR sparse matrix (.data.size / .data.max())
+    if not isinstance(a.X, sp.csr_matrix):
+        a.X = sp.csr_matrix(a.X)
 
     # Map var_names to HGNC symbols if indexed by Ensembl IDs
     if len(a.var_names) > 0 and str(a.var_names[0]).startswith("ENSG"):
@@ -173,18 +183,21 @@ def run_hormone2cell(
     if verbose:
         print(f"[hormone2cell] Scoring {a.n_obs:,} cells x {a.n_vars:,} genes | tissues={tissues} | assays={assays}")
 
-    ave = hormone2cell.compute_aveExp_by_category(
-        a,
-        sc_sn_col="suspension_type",
-        celltype_col="cell_type",
-        tissue_col="Tissue",
-    )
+    # Quiet noisy internal hormone2cell stdout prints while keeping clean summary messages
+    with redirect_stdout(io.StringIO()):
+        ave = hormone2cell.compute_aveExp_by_category(
+            a,
+            sc_sn_col="suspension_type",
+            celltype_col="cell_type",
+            tissue_col="Tissue",
+        )
 
     hprod_def = hormone2cell.data.load_hormone_producing_file()
     hrec_def = hormone2cell.data.load_hormone_receptor_file()
 
     def _score_by_assay(geneset_def: pd.DataFrame, *, is_hpc: bool) -> pd.DataFrame:
         import os
+        import warnings
 
         per_assay: Dict[str, pd.DataFrame] = {}
         orig_cwd = os.getcwd()
@@ -192,23 +205,26 @@ def run_hormone2cell(
             try:
                 # hormone2cell prepends "Adjustment_" to max_expression_file, so run inside tmpdir with a bare filename
                 os.chdir(tmpdir)
-                for assay_name in assays:
-                    sub = ave[ave["suspension_type"] == assay_name].copy()
-                    if sub.empty:
-                        continue
-                    res_a = hormone2cell.hormone_strength(
-                        ave_all=sub,
-                        geneset_definition=geneset_def,
-                        celltype_column="Celltype_tissue",
-                        tissue_col="Tissue",
-                        adjustment=is_hpc,
-                        assay=assay_name,
-                        include_cols=[f"hpc_include{i}" for i in range(1, 9)] if is_hpc else ["receptorgene1", "receptorgene2"],
-                        exclude_cols=["hpc_exclude1", "hpc_exclude2"] if is_hpc else [],
-                        use_precomputed=assay_name if use_precomputed else None,
-                        max_expression_file=f"max_{'hpc' if is_hpc else 'hrc'}_{assay_name}.csv",
-                    )
-                    per_assay[assay_name] = res_a
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", FutureWarning)
+                    with redirect_stdout(io.StringIO()):
+                        for assay_name in assays:
+                            sub = ave[ave["suspension_type"] == assay_name].copy()
+                            if sub.empty:
+                                continue
+                            res_a = hormone2cell.hormone_strength(
+                                ave_all=sub,
+                                geneset_definition=geneset_def,
+                                celltype_column="Celltype_tissue",
+                                tissue_col="Tissue",
+                                adjustment=is_hpc,
+                                assay=assay_name,
+                                include_cols=[f"hpc_include{i}" for i in range(1, 9)] if is_hpc else ["receptorgene1", "receptorgene2"],
+                                exclude_cols=["hpc_exclude1", "hpc_exclude2"] if is_hpc else [],
+                                use_precomputed=assay_name if use_precomputed else None,
+                                max_expression_file=f"max_{'hpc' if is_hpc else 'hrc'}_{assay_name}.csv",
+                            )
+                            per_assay[assay_name] = res_a
             finally:
                 os.chdir(orig_cwd)
 
@@ -293,7 +309,8 @@ def plot_hormone2cell_figure(
         return None
 
     import matplotlib
-    matplotlib.use("Agg")
+    if "matplotlib.pyplot" not in sys.modules:
+        matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from .plotting import _apply_style, NAVY, RED, TEAL, BLUE, PLUM, AMBER, SLATE, TISSUE_COL
 

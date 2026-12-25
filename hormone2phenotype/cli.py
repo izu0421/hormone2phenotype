@@ -10,11 +10,14 @@ from typing import List, Optional
 from . import __version__
 from .config import DataPaths, RunConfig
 from .datasets import (
+    DEMO_GWAS_PRESETS,
     PUBLIC_H5AD_CATALOG,
     download_gwas,
     ensure_reference_data,
+    get_demo_gwas_pair,
     get_demo_h5ad_path,
     list_available_datasets,
+    list_demo_gwas_presets,
 )
 from .pipeline import run_pipeline
 from .registry import list_supported_hormones, list_supported_phenotypes
@@ -44,6 +47,7 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--outcome-gwas", default=None, help="Local outcome GWAS TSV/TSV.gz for live two-sample MR")
     r.add_argument("--download-exposure", default=None, help="Public GWAS key or URL to auto-download as exposure (e.g. cortisol)")
     r.add_argument("--download-outcome", default=None, help="Public GWAS key or URL to auto-download as outcome (e.g. depression_ukb_female)")
+    r.add_argument("--demo-preset", default=None, help="Instant bundled real-GWAS preset (e.g. shbg_bmi_ukb_female, cortisol_depression_finngen)")
     r.add_argument("--h5ad", default=None, help="Local .h5ad path OR preset ('female_endocrine_axis', 'pancreas_hormone2cell') for live hormone2cell scoring")
     r.add_argument("--htc-csv", default=None, help="Optional explicit path to Hormone Cell Atlas HTC CSV/CSV.gz")
     r.add_argument("--ag2-dir", default=None, help="Optional explicit path to AlphaGenome 2 output directory")
@@ -127,6 +131,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "run":
         exp_path = args.exposure_gwas
         out_path = args.outcome_gwas
+        if args.demo_preset:
+            ep, op, _ = get_demo_gwas_pair(args.demo_preset, verbose=not args.quiet)
+            exp_path = exp_path or str(ep)
+            out_path = out_path or str(op)
         if args.download_exposure and not exp_path:
             exp_path = str(download_gwas(args.download_exposure, verbose=not args.quiet))
         if args.download_outcome and not out_path:

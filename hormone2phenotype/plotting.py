@@ -14,11 +14,13 @@ from __future__ import annotations
 import base64
 import html
 from pathlib import Path
+import sys
 from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 import matplotlib
-matplotlib.use("Agg")
+if "matplotlib.pyplot" not in sys.modules:
+    matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
@@ -173,8 +175,11 @@ def plot_mr_figure(
         display_rows.append(("data", r.label, r))
 
     n_rows = len(display_rows)
-    all_lo = [r.ci_lo for _, _, r in display_rows if r is not None]
-    all_hi = [r.ci_hi for _, _, r in display_rows if r is not None]
+    all_lo = [r.ci_lo for _, _, r in display_rows if r is not None and np.isfinite(r.ci_lo)]
+    all_hi = [r.ci_hi for _, _, r in display_rows if r is not None and np.isfinite(r.ci_hi)]
+    if not all_lo or not all_hi:
+        plt.close(fig)
+        return None
     span = max(max(all_hi) - min(all_lo), 0.12)
     x_min = min(min(all_lo) - 0.18 * span, -0.04)
     x_max = max(max(all_hi) + 0.18 * span, 0.04)

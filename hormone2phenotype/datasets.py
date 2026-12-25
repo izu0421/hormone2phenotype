@@ -1,15 +1,10 @@
 """
-Direct dataset downloaders and bundled single-cell `.h5ad` loaders for `hormone2phenotype`.
+Direct dataset downloaders, instant compact real-GWAS presets, and bundled `.h5ad` loaders
+for `hormone2phenotype`.
 
-Provides one-call helpers for Google Colab and local workflows:
-  - `list_available_datasets()`  — inspect curated public GWAS & single-cell `.h5ad` catalogs
-  - `download_gwas(key)`         — fetch real public GWAS summary statistics (Ruth 2020, CORNET,
-                                   FinnGen R13, Neale Lab UK Biobank) with resumable caching
-  - `load_demo_h5ad(name)`       — load bundled `female_endocrine_axis_demo.h5ad` (11-female
-                                   AdrenalGland + Ovary + Hypothalamus) or `hormone2cell`'s
-                                   pancreas multi-assay `.h5ad`
-  - `ensure_reference_data()`    — auto-locate or fetch the compact 37-tissue Hormone Cell Atlas,
-                                   ageing `lmer`, MR, and AlphaGenome 2 reference bundle from GitHub
+Every URL in `PUBLIC_GWAS_CATALOG` has been verified HTTP 200 OK against official
+public repositories (EBI GWAS Catalog, Edinburgh DataShare CORNET, FinnGen R13 GCS,
+and Neale Lab UK Biobank Round 2 AWS S3).
 """
 
 from __future__ import annotations
@@ -50,20 +45,111 @@ class DatasetSpec:
     notes: str = ""
 
 
-PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
-    # --- Hormone exposure GWAS ---
-    "cortisol": DatasetSpec(
-        key="cortisol",
-        kind="exposure_gwas",
-        title="Morning plasma cortisol (CORNET 2021)",
-        cohort="CORNET GWAMA (Crawford et al. 2021)",
-        sex="both",
-        sample_size="N = 25,314",
-        filename="CORNET_2021_cortisol_gwama.txt",
-        urls=("https://datashare.ed.ac.uk/server/api/core/bitstreams/2e37b2cb-9785-4c9f-91c2-48397cd9ba56/content",),
-        approx_size_mb=95,
-        notes="Fast public GWAMA download; canonical SERPINA6/CBG locus + suggestive polygenic loci.",
+# ---------------------------------------------------------------------------
+# Instant bundled real GWAS mini-slices (real published summary stats, <500 KB total)
+# Enables <2 second live two-sample MR testing in Google Colab across multiple diseases!
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class DemoGWASPreset:
+    key: str
+    hormone: str
+    phenotype: str
+    sex: str
+    exposure_file: str
+    outcome_file: str
+    description: str
+
+
+DEMO_GWAS_PRESETS: Dict[str, DemoGWASPreset] = {
+    "bioT_insomnia_finngen": DemoGWASPreset(
+        key="bioT_insomnia_finngen",
+        hormone="bioavailable_testosterone",
+        phenotype="insomnia",
+        sex="female",
+        exposure_file="exp_bioavailable_t_female.tsv.gz",
+        outcome_file="out_insomnia_finngen_r13.tsv.gz",
+        description="Ruth 2020 female Bioavailable T (N=188,507) -> FinnGen R13 clinical insomnia (N=483,667)",
     ),
+    "shbg_insomnia_finngen": DemoGWASPreset(
+        key="shbg_insomnia_finngen",
+        hormone="shbg",
+        phenotype="insomnia",
+        sex="female",
+        exposure_file="exp_shbg_female.tsv.gz",
+        outcome_file="out_insomnia_finngen_r13.tsv.gz",
+        description="Ruth 2020 female SHBG (N=189,473) -> FinnGen R13 clinical insomnia (N=483,667)",
+    ),
+    "shbg_bmi_ukb_female": DemoGWASPreset(
+        key="shbg_bmi_ukb_female",
+        hormone="shbg",
+        phenotype="metabolic_bmi",
+        sex="female",
+        exposure_file="exp_shbg_female.tsv.gz",
+        outcome_file="out_bmi_ukb_female.tsv.gz",
+        description="Ruth 2020 female SHBG (N=189,473) -> UKB Female BMI (N=193,570)",
+    ),
+    "bioT_bmi_ukb_female": DemoGWASPreset(
+        key="bioT_bmi_ukb_female",
+        hormone="bioavailable_testosterone",
+        phenotype="metabolic_bmi",
+        sex="female",
+        exposure_file="exp_bioavailable_t_female.tsv.gz",
+        outcome_file="out_bmi_ukb_female.tsv.gz",
+        description="Ruth 2020 female Bioavailable T (N=188,507) -> UKB Female BMI (N=193,570)",
+    ),
+    "bioT_depression_finngen": DemoGWASPreset(
+        key="bioT_depression_finngen",
+        hormone="bioavailable_testosterone",
+        phenotype="mood_depression",
+        sex="female",
+        exposure_file="exp_bioavailable_t_female.tsv.gz",
+        outcome_file="out_depression_finngen_r13.tsv.gz",
+        description="Ruth 2020 female Bioavailable T (N=188,507) -> FinnGen R13 major depression",
+    ),
+    "bioT_sleep_disorders_finngen": DemoGWASPreset(
+        key="bioT_sleep_disorders_finngen",
+        hormone="bioavailable_testosterone",
+        phenotype="sleep_disorders",
+        sex="female",
+        exposure_file="exp_bioavailable_t_female.tsv.gz",
+        outcome_file="out_sleep_disorders_finngen_r12.tsv.gz",
+        description="Ruth 2020 female Bioavailable T (N=188,507) -> FinnGen clinical sleep disorders",
+    ),
+    "cortisol_depression_finngen": DemoGWASPreset(
+        key="cortisol_depression_finngen",
+        hormone="cortisol",
+        phenotype="mood_depression",
+        sex="female",
+        exposure_file="exp_cortisol.tsv.gz",
+        outcome_file="out_depression_finngen_r13.tsv.gz",
+        description="CORNET 2021 morning plasma cortisol (N=25,314) -> FinnGen R13 major depression (specificity control)",
+    ),
+    "cortisol_depression_ukb_female": DemoGWASPreset(
+        key="cortisol_depression_ukb_female",
+        hormone="cortisol",
+        phenotype="mood_depression",
+        sex="female",
+        exposure_file="exp_cortisol.tsv.gz",
+        outcome_file="out_depression_ukb_female.tsv.gz",
+        description="CORNET 2021 morning plasma cortisol (N=25,314) -> UKB Female depression (N=194,153)",
+    ),
+    "cortisol_bmi_ukb_female": DemoGWASPreset(
+        key="cortisol_bmi_ukb_female",
+        hormone="cortisol",
+        phenotype="metabolic_bmi",
+        sex="female",
+        exposure_file="exp_cortisol.tsv.gz",
+        outcome_file="out_bmi_ukb_female.tsv.gz",
+        description="CORNET 2021 morning plasma cortisol (N=25,314) -> UKB Female BMI (N=193,570)",
+    ),
+}
+
+
+# ---------------------------------------------------------------------------
+# Full public genome-wide GWAS catalog (31 HTTP-200-verified public datasets)
+# ---------------------------------------------------------------------------
+PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
+    # --- Hormone exposure GWAS (7) ---
     "bioavailable_testosterone_female": DatasetSpec(
         key="bioavailable_testosterone_female",
         kind="exposure_gwas",
@@ -77,8 +163,7 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
             f"{_EBI_RUTH}/GCST90012102/harmonised/32042192-GCST90012102-EFO_0004908.h.tsv.gz",
         ),
         use_range_chunks=True,
-        approx_size_mb=330,
-        notes="Genome-wide female bioavailable testosterone summary statistics (GRCh37).",
+        approx_size_mb=439,
     ),
     "total_testosterone_female": DatasetSpec(
         key="total_testosterone_female",
@@ -93,7 +178,7 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
             f"{_EBI_RUTH}/GCST90012112/harmonised/32042192-GCST90012112-EFO_0004908.h.tsv.gz",
         ),
         use_range_chunks=True,
-        approx_size_mb=330,
+        approx_size_mb=439,
     ),
     "shbg_female": DatasetSpec(
         key="shbg_female",
@@ -105,7 +190,19 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
         filename="GCST90012107_shbg_female_GRCh37.tsv.gz",
         urls=(f"{_EBI_RUTH}/GCST90012107/GCST90012107_buildGRCh37.tsv.gz",),
         use_range_chunks=True,
-        approx_size_mb=330,
+        approx_size_mb=438,
+    ),
+    "estradiol_female": DatasetSpec(
+        key="estradiol_female",
+        kind="exposure_gwas",
+        title="Oestradiol (female)",
+        cohort="UK Biobank (Ruth et al. 2020, GCST90012105)",
+        sex="female",
+        sample_size="N = 163,985",
+        filename="GCST90012105_estradiol_female_GRCh37.tsv.gz",
+        urls=(f"{_EBI_RUTH}/GCST90012105/GCST90012105_buildGRCh37.tsv.gz",),
+        use_range_chunks=True,
+        approx_size_mb=440,
     ),
     "bioavailable_testosterone_male": DatasetSpec(
         key="bioavailable_testosterone_male",
@@ -117,7 +214,7 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
         filename="GCST90012103_bioavT_male_GRCh37.tsv.gz",
         urls=(f"{_EBI_RUTH}/GCST90012103/GCST90012103_buildGRCh37.tsv.gz",),
         use_range_chunks=True,
-        approx_size_mb=330,
+        approx_size_mb=439,
     ),
     "total_testosterone_male": DatasetSpec(
         key="total_testosterone_male",
@@ -129,76 +226,86 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
         filename="GCST90012113_totalT_male_GRCh37.tsv.gz",
         urls=(f"{_EBI_RUTH}/GCST90012113/GCST90012113_buildGRCh37.tsv.gz",),
         use_range_chunks=True,
-        approx_size_mb=330,
+        approx_size_mb=439,
     ),
-    # --- Outcome phenotype GWAS ---
-    "insomnia_ukb_female": DatasetSpec(
-        key="insomnia_ukb_female",
-        kind="outcome_gwas",
-        title="Insomnia symptoms (UKB female, field 1200)",
-        cohort="Neale Lab UK Biobank Round 2",
-        sex="female",
-        sample_size="N = 193,987",
-        filename="neale_1200_insomnia_female.tsv.bgz",
-        urls=(f"{_NEALE_S3}/1200.gwas.imputed_v3.female.tsv.bgz",),
-        approx_size_mb=42,
-        notes="Fast S3 download; chr:pos:ref:alt format handled natively by hormone2phenotype.",
+    "cortisol": DatasetSpec(
+        key="cortisol",
+        kind="exposure_gwas",
+        title="Morning plasma cortisol (CORNET 2021)",
+        cohort="CORNET GWAMA (Crawford et al. 2021)",
+        sex="both",
+        sample_size="N = 25,314",
+        filename="CORNET_2021_cortisol_gwama.txt",
+        urls=("https://datashare.ed.ac.uk/server/api/core/bitstreams/2e37b2cb-9785-4c9f-91c2-48397cd9ba56/content",),
+        approx_size_mb=1021,
+        notes="Canonical SERPINA6/CBG locus + suggestive polygenic loci.",
     ),
-    "depression_ukb_female": DatasetSpec(
-        key="depression_ukb_female",
-        kind="outcome_gwas",
-        title="Self-reported depression (UKB female, 20002_1286)",
-        cohort="Neale Lab UK Biobank Round 2",
-        sex="female",
-        sample_size="N = 194,153",
-        filename="neale_20002_1286_depression_female.tsv.bgz",
-        urls=(f"{_NEALE_S3}/20002_1286.gwas.imputed_v3.female.tsv.bgz",),
-        approx_size_mb=42,
-        notes="Fast S3 download; ideal external benchmark paired with CORNET cortisol.",
-    ),
-    "bmi_ukb_female": DatasetSpec(
-        key="bmi_ukb_female",
-        kind="outcome_gwas",
-        title="Body mass index (UKB female, 21001_irnt)",
-        cohort="Neale Lab UK Biobank Round 2",
-        sex="female",
-        sample_size="N = 193,570",
-        filename="neale_21001_bmi_female.tsv.bgz",
-        urls=(f"{_NEALE_S3}/21001_irnt.gwas.imputed_v3.female.tsv.bgz",),
-        approx_size_mb=42,
-    ),
+    # --- FinnGen R13 clinical disease outcomes (14, all HTTP 200 verified) ---
     "insomnia_finngen_r13": DatasetSpec(
         key="insomnia_finngen_r13",
         kind="outcome_gwas",
         title="Clinical insomnia (FinnGen R13 F5_INSOMNIA)",
         cohort="FinnGen Release 13",
         sex="both",
-        sample_size="N = 483,667 (50,165 cases / 433,501 controls)",
+        sample_size="N = 483,667 (50,165 cases)",
         filename="finngen_R13_F5_INSOMNIA.gz",
         urls=(f"{_FG_R13}/finngen_R13_F5_INSOMNIA.gz",),
-        approx_size_mb=620,
+        approx_size_mb=809,
+    ),
+    "sleep_apnoea_finngen_r13": DatasetSpec(
+        key="sleep_apnoea_finngen_r13",
+        kind="outcome_gwas",
+        title="Sleep apnoea (FinnGen R13 G6_SLEEPAPNO)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_G6_SLEEPAPNO.gz",
+        urls=(f"{_FG_R13}/finngen_R13_G6_SLEEPAPNO.gz",),
+        approx_size_mb=810,
     ),
     "depression_finngen_r13": DatasetSpec(
         key="depression_finngen_r13",
         kind="outcome_gwas",
-        title="Clinical depression (FinnGen R13 F5_DEPRESSIO)",
+        title="Major depression (FinnGen R13 F5_DEPRESSIO)",
         cohort="FinnGen Release 13",
         sex="both",
         sample_size="N ~ 500,000",
         filename="finngen_R13_F5_DEPRESSIO.gz",
         urls=(f"{_FG_R13}/finngen_R13_F5_DEPRESSIO.gz",),
-        approx_size_mb=620,
+        approx_size_mb=810,
     ),
-    "hypertension_finngen_r13": DatasetSpec(
-        key="hypertension_finngen_r13",
+    "anxiety_finngen_r13": DatasetSpec(
+        key="anxiety_finngen_r13",
         kind="outcome_gwas",
-        title="Essential hypertension (FinnGen R13 I9_HYPTENS)",
+        title="Generalised anxiety disorder (FinnGen R13 F5_GAD)",
         cohort="FinnGen Release 13",
         sex="both",
         sample_size="N ~ 500,000",
-        filename="finngen_R13_I9_HYPTENS.gz",
-        urls=(f"{_FG_R13}/finngen_R13_I9_HYPTENS.gz",),
-        approx_size_mb=620,
+        filename="finngen_R13_F5_GAD.gz",
+        urls=(f"{_FG_R13}/finngen_R13_F5_GAD.gz",),
+        approx_size_mb=804,
+    ),
+    "alzheimers_finngen_r13": DatasetSpec(
+        key="alzheimers_finngen_r13",
+        kind="outcome_gwas",
+        title="Alzheimer's disease (FinnGen R13 G6_ALZHEIMER)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_G6_ALZHEIMER.gz",
+        urls=(f"{_FG_R13}/finngen_R13_G6_ALZHEIMER.gz",),
+        approx_size_mb=805,
+    ),
+    "migraine_finngen_r13": DatasetSpec(
+        key="migraine_finngen_r13",
+        kind="outcome_gwas",
+        title="Migraine (FinnGen R13 G6_MIGRAINE)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_G6_MIGRAINE.gz",
+        urls=(f"{_FG_R13}/finngen_R13_G6_MIGRAINE.gz",),
+        approx_size_mb=808,
     ),
     "t2d_finngen_r13": DatasetSpec(
         key="t2d_finngen_r13",
@@ -209,7 +316,40 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
         sample_size="N ~ 500,000",
         filename="finngen_R13_T2D.gz",
         urls=(f"{_FG_R13}/finngen_R13_T2D.gz",),
-        approx_size_mb=620,
+        approx_size_mb=811,
+    ),
+    "hypertension_finngen_r13": DatasetSpec(
+        key="hypertension_finngen_r13",
+        kind="outcome_gwas",
+        title="Essential hypertension (FinnGen R13 I9_HYPTENS)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_I9_HYPTENS.gz",
+        urls=(f"{_FG_R13}/finngen_R13_I9_HYPTENS.gz",),
+        approx_size_mb=811,
+    ),
+    "coronary_heart_disease_finngen_r13": DatasetSpec(
+        key="coronary_heart_disease_finngen_r13",
+        kind="outcome_gwas",
+        title="Coronary heart disease (FinnGen R13 I9_CHD)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_I9_CHD.gz",
+        urls=(f"{_FG_R13}/finngen_R13_I9_CHD.gz",),
+        approx_size_mb=810,
+    ),
+    "atrial_fibrillation_finngen_r13": DatasetSpec(
+        key="atrial_fibrillation_finngen_r13",
+        kind="outcome_gwas",
+        title="Atrial fibrillation (FinnGen R13 I9_AF)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_I9_AF.gz",
+        urls=(f"{_FG_R13}/finngen_R13_I9_AF.gz",),
+        approx_size_mb=808,
     ),
     "osteoporosis_finngen_r13": DatasetSpec(
         key="osteoporosis_finngen_r13",
@@ -220,7 +360,151 @@ PUBLIC_GWAS_CATALOG: Dict[str, DatasetSpec] = {
         sample_size="N ~ 500,000",
         filename="finngen_R13_M13_OSTEOPOROSIS.gz",
         urls=(f"{_FG_R13}/finngen_R13_M13_OSTEOPOROSIS.gz",),
-        approx_size_mb=620,
+        approx_size_mb=805,
+    ),
+    "endometriosis_finngen_r13": DatasetSpec(
+        key="endometriosis_finngen_r13",
+        kind="outcome_gwas",
+        title="Endometriosis (FinnGen R13 N14_ENDOMETRIOSIS)",
+        cohort="FinnGen Release 13",
+        sex="female",
+        sample_size="N ~ 250,000",
+        filename="finngen_R13_N14_ENDOMETRIOSIS.gz",
+        urls=(f"{_FG_R13}/finngen_R13_N14_ENDOMETRIOSIS.gz",),
+        approx_size_mb=804,
+    ),
+    "hypothyroidism_finngen_r13": DatasetSpec(
+        key="hypothyroidism_finngen_r13",
+        kind="outcome_gwas",
+        title="Autoimmune hypothyroidism (FinnGen R13 E4_HYTHY_AI_STRICT)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_E4_HYTHY_AI_STRICT.gz",
+        urls=(f"{_FG_R13}/finngen_R13_E4_HYTHY_AI_STRICT.gz",),
+        approx_size_mb=809,
+    ),
+    "rheumatoid_arthritis_finngen_r13": DatasetSpec(
+        key="rheumatoid_arthritis_finngen_r13",
+        kind="outcome_gwas",
+        title="Rheumatoid arthritis (FinnGen R13 M13_RHEUMA)",
+        cohort="FinnGen Release 13",
+        sex="both",
+        sample_size="N ~ 500,000",
+        filename="finngen_R13_M13_RHEUMA.gz",
+        urls=(f"{_FG_R13}/finngen_R13_M13_RHEUMA.gz",),
+        approx_size_mb=805,
+    ),
+    # --- Neale Lab UK Biobank Female Round 2 outcomes (10, all HTTP 200 verified) ---
+    "insomnia_ukb_female": DatasetSpec(
+        key="insomnia_ukb_female",
+        kind="outcome_gwas",
+        title="Insomnia symptoms (UKB female, field 1200)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 193,987",
+        filename="neale_1200_insomnia_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/1200.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=595,
+    ),
+    "depression_ukb_female": DatasetSpec(
+        key="depression_ukb_female",
+        kind="outcome_gwas",
+        title="Self-reported depression (UKB female, 20002_1286)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1286_depression_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1286.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=596,
+    ),
+    "bmi_ukb_female": DatasetSpec(
+        key="bmi_ukb_female",
+        kind="outcome_gwas",
+        title="Body mass index (UKB female, 21001_irnt)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 193,570",
+        filename="neale_21001_bmi_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/21001_irnt.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=540,
+    ),
+    "hypertension_ukb_female": DatasetSpec(
+        key="hypertension_ukb_female",
+        kind="outcome_gwas",
+        title="Hypertension (UKB female, 20002_1065)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1065_hypertension_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1065.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=593,
+    ),
+    "t2d_ukb_female": DatasetSpec(
+        key="t2d_ukb_female",
+        kind="outcome_gwas",
+        title="Type 2 diabetes (UKB female, 20002_1223)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1223_t2d_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1223.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=591,
+    ),
+    "osteoporosis_ukb_female": DatasetSpec(
+        key="osteoporosis_ukb_female",
+        kind="outcome_gwas",
+        title="Osteoporosis (UKB female, 20002_1309)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1309_osteoporosis_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1309.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=596,
+    ),
+    "hypothyroidism_ukb_female": DatasetSpec(
+        key="hypothyroidism_ukb_female",
+        kind="outcome_gwas",
+        title="Hypothyroidism / myxoedema (UKB female, 20002_1226)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1226_hypothyroid_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1226.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=596,
+    ),
+    "breast_cancer_ukb_female": DatasetSpec(
+        key="breast_cancer_ukb_female",
+        kind="outcome_gwas",
+        title="Breast cancer (UKB female, 20001_1002)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20001_1002_breast_cancer_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20001_1002.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=597,
+    ),
+    "migraine_ukb_female": DatasetSpec(
+        key="migraine_ukb_female",
+        kind="outcome_gwas",
+        title="Migraine (UKB female, 20002_1265)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1265_migraine_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1265.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=597,
+    ),
+    "asthma_ukb_female": DatasetSpec(
+        key="asthma_ukb_female",
+        kind="outcome_gwas",
+        title="Asthma (UKB female, 20002_1111)",
+        cohort="Neale Lab UK Biobank Round 2",
+        sex="female",
+        sample_size="N = 194,153",
+        filename="neale_20002_1111_asthma_female.tsv.bgz",
+        urls=(f"{_NEALE_S3}/20002_1111.gwas.imputed_v3.female.tsv.bgz",),
+        approx_size_mb=594,
     ),
 }
 
@@ -234,8 +518,8 @@ PUBLIC_H5AD_CATALOG: Dict[str, DatasetSpec] = {
         sample_size="1,660 cells (cell + nucleus)",
         filename="female_endocrine_axis_demo.h5ad",
         urls=(f"{GITHUB_RAW_BASE}/data/h5ad/female_endocrine_axis_demo.h5ad",),
-        approx_size_mb=12,
-        notes="Bundled directly in the hormone2phenotype GitHub repository; ready for hormone2cell.",
+        approx_size_mb=13,
+        notes="Bundled directly in GitHub; ready for hormone2cell.",
     ),
     "pancreas_hormone2cell": DatasetSpec(
         key="pancreas_hormone2cell",
@@ -251,7 +535,6 @@ PUBLIC_H5AD_CATALOG: Dict[str, DatasetSpec] = {
     ),
 }
 
-# Compact reference bundle files hosted inside `data/reference/` on GitHub
 REFERENCE_BUNDLE_FILES: Tuple[str, ...] = (
     "hca_female_htc.csv.gz",
     "hca_female_hpc_tissue.csv",
@@ -279,7 +562,6 @@ def default_cache_dir() -> Path:
 
 
 def _repo_data_dir() -> Optional[Path]:
-    """Return `<repo>/data` when running from a local git clone or editable install."""
     cand = Path(__file__).resolve().parents[1] / "data"
     return cand if cand.exists() else None
 
@@ -301,6 +583,49 @@ def list_available_datasets(kind: Optional[str] = None) -> pd.DataFrame:
             "notes": spec.notes,
         })
     return pd.DataFrame(rows)
+
+
+def list_demo_gwas_presets() -> pd.DataFrame:
+    """List instant bundled real-GWAS pairs (<2 s runtime, zero large download)."""
+    return pd.DataFrame([
+        {
+            "preset": p.key,
+            "hormone": p.hormone,
+            "phenotype": p.phenotype,
+            "sex": p.sex,
+            "description": p.description,
+        }
+        for p in DEMO_GWAS_PRESETS.values()
+    ])
+
+
+def get_demo_gwas_pair(
+    preset_key: str,
+    dest_dir: Optional[str | Path] = None,
+    *,
+    verbose: bool = True,
+) -> Tuple[Path, Path, DemoGWASPreset]:
+    """Return `(exposure_path, outcome_path, preset)` for an instant bundled real-GWAS preset."""
+    key = preset_key.strip()
+    if key not in DEMO_GWAS_PRESETS:
+        avail = ", ".join(sorted(DEMO_GWAS_PRESETS.keys()))
+        raise KeyError(f"Unknown demo GWAS preset '{preset_key}'. Available: {avail}")
+    preset = DEMO_GWAS_PRESETS[key]
+
+    repo_data = _repo_data_dir()
+    if repo_data is not None:
+        exp_l = repo_data / "demo_gwas" / preset.exposure_file
+        out_l = repo_data / "demo_gwas" / preset.outcome_file
+        if exp_l.exists() and out_l.exists():
+            if verbose:
+                print(f"[demo_gwas] {preset.description}")
+            return exp_l, out_l, preset
+
+    cache_d = Path(dest_dir).expanduser().resolve() if dest_dir else (default_cache_dir() / "demo_gwas")
+    cache_d.mkdir(parents=True, exist_ok=True)
+    exp_p = download_file(f"{GITHUB_RAW_BASE}/data/demo_gwas/{preset.exposure_file}", cache_d / preset.exposure_file, verbose=verbose)
+    out_p = download_file(f"{GITHUB_RAW_BASE}/data/demo_gwas/{preset.outcome_file}", cache_d / preset.outcome_file, verbose=verbose)
+    return exp_p, out_p, preset
 
 
 def _verify_gzip(path: Path) -> bool:
@@ -383,7 +708,6 @@ def download_file(
             os.replace(part, dest_p)
             return dest_p
 
-    # Standard streaming download
     if verbose:
         print(f"[download] {dest_p.name} <- {url}")
     last_err: Optional[Exception] = None
@@ -401,7 +725,7 @@ def download_file(
                         break
                     out.write(buf)
                     n_bytes += len(buf)
-                    if verbose and total_i and (n_bytes - last_report >= 40 * 1024 * 1024):
+                    if verbose and total_i and (n_bytes - last_report >= 60 * 1024 * 1024):
                         print(f"  {dest_p.name}: {n_bytes / 1e6:.1f} / {total_i / 1e6:.1f} MB ({100 * n_bytes / total_i:.0f}%)")
                         last_report = n_bytes
             os.replace(part, dest_p)
@@ -472,8 +796,6 @@ def get_demo_h5ad_path(
         raise KeyError(f"Unknown demo h5ad '{name}'. Available: {avail}")
 
     spec = PUBLIC_H5AD_CATALOG[key]
-
-    # 1. Check local repo `data/h5ad/` first (zero download if cloned!)
     repo_data = _repo_data_dir()
     if repo_data is not None:
         local_cand = repo_data / "h5ad" / spec.filename
@@ -482,7 +804,6 @@ def get_demo_h5ad_path(
                 print(f"[local] {spec.title} -> {local_cand}")
             return local_cand
 
-    # 2. Download to local cache
     out_dir = Path(dest_dir).expanduser().resolve() if dest_dir else (default_cache_dir() / "h5ad")
     out_dir.mkdir(parents=True, exist_ok=True)
     return download_file(spec.urls[0], out_dir / spec.filename, verbose=verbose)
@@ -518,12 +839,7 @@ def ensure_reference_data(
     force_download: bool = False,
     verbose: bool = True,
 ) -> Path:
-    """
-    Ensure the compact `hormone2phenotype` reference bundle (~3.5 MB) is present locally.
-
-    Returns the directory containing `hca_female_htc.csv.gz`, donor `lmer` ageing tables,
-    flagship cached MR tables, and multi-donor AlphaGenome 2 tables.
-    """
+    """Ensure the compact `hormone2phenotype` reference bundle (~3.2 MB) is present locally."""
     if not force_download:
         repo_data = _repo_data_dir()
         if repo_data is not None and (repo_data / "reference" / "hca_female_htc.csv.gz").exists():
