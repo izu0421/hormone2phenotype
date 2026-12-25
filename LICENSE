@@ -1,21 +1,44 @@
-MIT License
+hormone2phenotype — Academic and Non-Commercial Use License
+Version 1.0
 
-Copyright (c) 2026 Yizhou Yu
+Copyright (c) 2026 Yizhou Yu and the co-authors of
+"Multimodal mapping associates age-related androgen decline with
+perimenopausal sleep-onset disruption."
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Definitions
+   "Software" means the Python package, notebooks, reference data, and
+   accompanying materials in this repository.
+   "Academic and non-commercial use" means use for academic research, teaching,
+   personal study, evaluation, or other purposes that are not primarily intended
+   for or directed toward commercial advantage or monetary compensation.
+   "Commercial use" means any use that is primarily intended for or directed
+   toward commercial advantage or monetary compensation, including internal
+   business use by for-profit entities or use within, or to develop, a product
+   or service offered for sale or other consideration.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. Grant for academic and non-commercial use
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this Software to use, copy, modify and distribute it strictly for Academic
+   and non-commercial use, subject to the conditions below.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. Conditions
+   (a) The above copyright notice, this license, and an appropriate citation of
+       the associated publication must be retained in all copies or substantial
+       portions of the Software.
+   (b) Modified versions must be clearly marked as such and must not be
+       misrepresented as the original Software.
+
+4. Paid commercial license required for commercial use
+   Commercial use of the Software is NOT permitted under this license. Any
+   commercial use requires purchasing a paid commercial license from the
+   copyright holders. To enquire about commercial licensing terms and fees,
+   please contact the copyright holders (Yizhou Yu / corresponding authors).
+
+5. Disclaimer
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.

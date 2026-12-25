@@ -2,7 +2,7 @@
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/izu0421/hormone2phenotype/blob/main/colab/hormone2phenotype_colab_app.ipynb)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: Academic Free / Paid Commercial](https://img.shields.io/badge/License-Academic%20Free%20%7C%20Paid%20Commercial-amber.svg)](LICENSE)
 
 **From clinical hormone–phenotype observations to causal multi-organ endocrine circuits.**
 
@@ -163,4 +163,4 @@ print(res.summary_json, res.report_html)
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Free for academic and non-commercial use with attribution. **Commercial use requires a paid commercial license** from the authors — see [`LICENSE`](LICENSE).
