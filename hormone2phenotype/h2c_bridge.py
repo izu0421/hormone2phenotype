@@ -179,14 +179,22 @@ def _reshape_hormone_wide_pandas3_safe(
 
 
 def _patch_hormone2cell_for_pandas3() -> None:
-    """Ensure `hormone2cell` works seamlessly on pandas 3.0 (PyArrow read-only Index)."""
-    import hormone2cell
-    import hormone2cell.hormone_strength as _h2c_hs
-    import hormone2cell.utils as _h2c_utils
+    """Ensure `hormone2cell` works seamlessly on pandas 3.0+ (PyArrow read-only Index).
 
-    _h2c_utils.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
-    _h2c_hs.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
-    hormone2cell.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
+    Note: `hormone2cell.__init__` imports the function `hormone_strength` with the
+    same name as the submodule `hormone2cell.hormone_strength`, shadowing attribute
+    lookup. We therefore patch `sys.modules[...]` AND `hormone_strength.__globals__`
+    directly so both `adjustment=True` (HPC) and `adjustment=False` (HRC) use the
+    pandas 3.0-safe implementation.
+    """
+    import hormone2cell
+
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is not None and (mod_name == "hormone2cell" or mod_name.startswith("hormone2cell.")):
+            if hasattr(mod, "reshape_hormone_wide"):
+                setattr(mod, "reshape_hormone_wide", _reshape_hormone_wide_pandas3_safe)
+    if hasattr(hormone2cell, "hormone_strength") and hasattr(hormone2cell.hormone_strength, "__globals__"):
+        hormone2cell.hormone_strength.__globals__["reshape_hormone_wide"] = _reshape_hormone_wide_pandas3_safe
 
 
 def run_hormone2cell(

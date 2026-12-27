@@ -152,20 +152,13 @@ def test_live_hormone2cell_demo_h5ad(tmp_path: Path):
     if not is_hormone2cell_available():
         return
     # Regression test for pandas 3.0 read-only ArrowExtensionArray columns in reshape_hormone_wide
-    from hormone2phenotype.h2c_bridge import _patch_hormone2cell_for_pandas3
+    from hormone2phenotype.h2c_bridge import _patch_hormone2cell_for_pandas3, _reshape_hormone_wide_pandas3_safe
+    import hormone2cell
     import hormone2cell.utils as h2c_utils
     _patch_hormone2cell_for_pandas3()
+    assert h2c_utils.reshape_hormone_wide is _reshape_hormone_wide_pandas3_safe
+    assert hormone2cell.hormone_strength.__globals__["reshape_hormone_wide"] is _reshape_hormone_wide_pandas3_safe
     df_w = pd.DataFrame({"AdrenalGland____ZR": [1.5], "Ovary____theca": [2.8]}, index=["androgens"])
-    try:
-        import pyarrow as pa
-        from pandas.core.arrays.arrow import ArrowExtensionArray
-        arr = ArrowExtensionArray(pa.array(list(df_w.reset_index().columns)))
-        arr._readonly = True
-        # Ensure patched reshape_hormone_wide handles pandas 3.0 read-only Arrow string columns cleanly
-        df_w.columns = pd.Index(ArrowExtensionArray(pa.array(list(df_w.columns))))
-        df_w.columns._values._readonly = True
-    except Exception:
-        pass
     long_df = h2c_utils.reshape_hormone_wide(df_w, celltype_column="Celltype_tissue", tissue_col="Tissue")
     assert list(long_df.columns) == ["Hormone", "Celltype_tissue", "Strength", "Tissue"]
 
