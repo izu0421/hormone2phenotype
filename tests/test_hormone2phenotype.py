@@ -148,9 +148,27 @@ def test_full_cached_testosterone_insomnia_female(tmp_path: Path):
 
 
 def test_live_hormone2cell_demo_h5ad(tmp_path: Path):
-    """Verify live Teichlab hormone2cell scoring on the bundled 3-organ female demo .h5ad."""
+    """Verify live Teichlab hormone2cell scoring (incl. pandas 3.0 read-only Arrow Index compatibility)."""
     if not is_hormone2cell_available():
         return
+    # Regression test for pandas 3.0 read-only ArrowExtensionArray columns in reshape_hormone_wide
+    from hormone2phenotype.h2c_bridge import _patch_hormone2cell_for_pandas3
+    import hormone2cell.utils as h2c_utils
+    _patch_hormone2cell_for_pandas3()
+    df_w = pd.DataFrame({"AdrenalGland____ZR": [1.5], "Ovary____theca": [2.8]}, index=["androgens"])
+    try:
+        import pyarrow as pa
+        from pandas.core.arrays.arrow import ArrowExtensionArray
+        arr = ArrowExtensionArray(pa.array(list(df_w.reset_index().columns)))
+        arr._readonly = True
+        # Ensure patched reshape_hormone_wide handles pandas 3.0 read-only Arrow string columns cleanly
+        df_w.columns = pd.Index(ArrowExtensionArray(pa.array(list(df_w.columns))))
+        df_w.columns._values._readonly = True
+    except Exception:
+        pass
+    long_df = h2c_utils.reshape_hormone_wide(df_w, celltype_column="Celltype_tissue", tissue_col="Tissue")
+    assert list(long_df.columns) == ["Hormone", "Celltype_tissue", "Strength", "Tissue"]
+
     h5 = get_demo_h5ad_path("female_endocrine_axis", verbose=False)
     hspec = resolve_hormone("bioavailable_testosterone")
     h2c = run_hormone2cell(h5, hormone=hspec, verbose=False)

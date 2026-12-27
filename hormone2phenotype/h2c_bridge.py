@@ -152,6 +152,43 @@ def _clean_ct_tissue(raw: str) -> str:
     return raw.replace("_", " ")
 
 
+def _reshape_hormone_wide_pandas3_safe(
+    hormone_wide: pd.DataFrame,
+    celltype_column: str = "Celltype_unique",
+    tissue_col: str = "Tissue",
+    split: str = "____",
+) -> pd.DataFrame:
+    """Pandas 3.0 / PyArrow-safe drop-in replacement for `hormone2cell.utils.reshape_hormone_wide`.
+
+    Upstream `hormone2cell` executes `hormone_long.columns.values[0] = 'Hormone'`,
+    which raises `ValueError: Cannot modify read-only array` on pandas 3.0's
+    read-only ArrowStringArray columns (default on Python 3.13 / Google Colab).
+    """
+    hormone_long = hormone_wide.reset_index()
+    cols = list(hormone_long.columns)
+    cols[0] = "Hormone"
+    hormone_long.columns = cols
+    hormone_long = pd.melt(
+        hormone_long,
+        id_vars=["Hormone"],
+        var_name=celltype_column,
+        value_name="Strength",
+    )
+    hormone_long[tissue_col] = [str(i).split(split)[0] for i in hormone_long[celltype_column]]
+    return hormone_long
+
+
+def _patch_hormone2cell_for_pandas3() -> None:
+    """Ensure `hormone2cell` works seamlessly on pandas 3.0 (PyArrow read-only Index)."""
+    import hormone2cell
+    import hormone2cell.hormone_strength as _h2c_hs
+    import hormone2cell.utils as _h2c_utils
+
+    _h2c_utils.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
+    _h2c_hs.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
+    hormone2cell.reshape_hormone_wide = _reshape_hormone_wide_pandas3_safe
+
+
 def run_hormone2cell(
     adata_or_path,
     hormone: Optional[HormoneSpec] = None,
@@ -171,6 +208,8 @@ def run_hormone2cell(
 
     import anndata as ad
     import hormone2cell
+
+    _patch_hormone2cell_for_pandas3()
 
     adata = ad.read_h5ad(adata_or_path) if isinstance(adata_or_path, (str, Path)) else adata_or_path
     a = prepare_anndata_for_hormone2cell(
