@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hormone2phenotype"
 version = "0.2.0"
-description = "Map clinical hormone-phenotype observations to causal neuroendocrine circuits across human genetics (MR), multi-organ single-cell atlases (Hormone Cell Atlas & hormone2cell), and cell-conditioned variant-to-gene prediction (AlphaGenome 2)."
+description = "Independent framework mapping clinical hormone-phenotype observations to causal neuroendocrine circuits across human genetics (MR), multi-organ single-cell atlases (optionally using hormone2cell), and cell-conditioned variant-to-gene prediction (AlphaGenome 2)."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

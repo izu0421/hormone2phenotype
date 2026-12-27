@@ -6,10 +6,10 @@
 
 **From clinical hormone–phenotype observations to causal multi-organ endocrine circuits.**
 
-Named in direct continuation of [`hormone2cell`](https://github.com/Teichlab/hormone2cell) (Human Hormone Cell Atlas), **`hormone2phenotype`** takes a simple biological query — **`(hormone, phenotype, sex)`** — and integrates four layers into publication-ready figures, machine-readable tables, and an HTML summary report:
+**`hormone2phenotype`** is an independent open-source framework accompanying our menopausal sleep study ([`izu0421/sleepMenopause`](https://github.com/izu0421/sleepMenopause)). Given a simple biological query — **`(hormone, phenotype, sex)`** — it integrates four analytical layers into publication-ready figures, machine-readable tables, and an HTML summary report:
 
 1. **Causal human genetics (Mendelian randomisation)** — Two-sample MR across FinnGen R13 and UK Biobank, plus a self-contained pure-Python MR engine with direct public GWAS downloaders (GWAS Catalog, CORNET, FinnGen R13, Neale Lab UKB) and custom GWAS file support.
-2. **Multi-organ single-cell axis (Hormone Cell Atlas + live `hormone2cell`)** — Queries **153 hormones across 37 human tissues** (bundled compact HCA reference), evaluates donor-level linear mixed-effects (`lmer`) ageing trajectories in ovary and 11-female adrenal cortex, and runs **`hormone2cell` live** on bundled or user-uploaded `.h5ad` datasets.
+2. **Multi-organ single-cell axis** — Queries **153 hormones across 37 human tissues** using the public Human Hormone Cell Atlas reference (Fei et al., 2026), evaluates donor-level linear mixed-effects (`lmer`) ageing trajectories in ovary and 11-female adrenal cortex, and optionally scores bundled or user-uploaded `.h5ad` datasets using the independent [`hormone2cell`](https://github.com/Teichlab/hormone2cell) package.
 3. **Regulatory variant-to-gene circuit (AlphaGenome 2)** — Cell-type-conditioned variant-to-gene scoring across multi-donor female HCA cell pools with unbiased organ-enrichment testing and druggable target nomination (e.g. *VDR*, *CYB5A*, *SOAT1*, *CHRM1*).
 4. **Publication-grade figures & report** — Automatically renders editable vector PDF/SVG + 300-DPI PNG figures (`fig1_mr_causality`, `fig2_single_cell_axis`, `fig_h2c_live`, `fig3_alphagenome_circuit`, `fig4_circuit_summary`), `tables/*.tsv`, `circuit_summary.json`, and a self-contained `report.html` dashboard.
 
@@ -22,9 +22,9 @@ Click the badge below to open the interactive **4-step Colab App** ([`colab/horm
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/izu0421/hormone2phenotype/blob/main/colab/hormone2phenotype_colab_app.ipynb)
 
 In Colab you can:
-1. Install and load **`hormone2phenotype`** + **`hormone2cell`** in one cell.
-2. Choose any **(hormone, phenotype, sex)** from interactive dropdowns, download public GWAS summary statistics directly (or upload your own), and load our bundled **3-organ female endocrine `.h5ad`** (`data/h5ad/female_endocrine_axis_demo.h5ad`), `hormone2cell`'s pancreas `.h5ad`, or upload your own `.h5ad`.
-3. Run live `hormone2cell` HPC/HRC scoring + Mendelian randomisation + Hormone Cell Atlas + AlphaGenome 2 circuit mapping.
+1. Install and load **`hormone2phenotype`** along with its optional single-cell dependencies (`anndata`, `scanpy`, and third-party `hormone2cell`) in one cell.
+2. Choose any **(hormone, phenotype, sex)** from interactive dropdowns, download public GWAS summary statistics directly (or upload your own), and optionally load our bundled **3-organ female endocrine `.h5ad`** (`data/h5ad/female_endocrine_axis_demo.h5ad`), the `hormone2cell` pancreas demo `.h5ad`, or upload your own `.h5ad`.
+3. Run Mendelian randomisation, multi-organ single-cell mapping (with optional `.h5ad` HPC/HRC scoring via `hormone2cell`), and AlphaGenome 2 regulatory circuit analysis.
 4. Inspect all generated figures inline, preview `report.html`, and download a single `.zip` bundle with all vector PDFs/SVGs, tables, and the report.
 
 ---
@@ -35,7 +35,7 @@ This repository ships compact, ready-to-run reference datasets right inside `dat
 
 | Path | Size | Contents |
 |------|------|----------|
-| [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 real female single cells/nuclei** × 28,056 HGNC genes (raw UMI counts) spanning **AdrenalGland** (11-female multi-donor ZG/ZF/ZR/medulla, scRNA + snRNA), **Ovary** (theca interna, granulosa, theca stroma), and **Hypothalamus** (posterior/middle/anterior neurons + glia) — formatted directly for `hormone2cell`. |
+| [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 real female single cells/nuclei** × 28,056 HGNC genes (raw UMI counts) spanning **AdrenalGland** (11-female multi-donor ZG/ZF/ZR/medulla, scRNA + snRNA), **Ovary** (theca interna, granulosa, theca stroma), and **Hypothalamus** (posterior/middle/anterior neurons + glia) — formatted for optional single-cell scoring via `hormone2cell`. |
 | `data/demo_gwas/` | 0.18 MB | **9 instant bundled real-GWAS hormone × disease presets** (`Bioavailable T`, `SHBG`, `Cortisol` × `Insomnia`, `Sleep Disorders`, `Major Depression`, `BMI/Metabolic`) for <2 s live two-sample MR testing in Colab. |
 | `data/reference/hca_female_htc.csv.gz` | 2.1 MB | Hormone Cell Atlas receiving strengths across **153 hormones × 37 female tissues** (2,083 cell types) mapped to **19 curated disease & clinical phenotypes**. |
 | `data/reference/adrenal_*`, `pseudobulk_ovary_breast.csv`, `sc_lmer_results.tsv` | 0.7 MB | Donor-level REML `lmer` ageing tables (ovary theca interna + 11-female 4-study adrenal cortex) and projected UMAP coordinates. |
@@ -157,10 +157,17 @@ print(res.summary_json, res.report_html)
 
 ---
 
-## Related repositories
+## Accompanying study
 
 - **Menopausal sleep study analysis code:** [`izu0421/sleepMenopause`](https://github.com/izu0421/sleepMenopause)
-- **Hormone Cell Atlas single-cell toolkit:** [`Teichlab/hormone2cell`](https://github.com/Teichlab/hormone2cell)
+
+## Third-party tools and public resources used
+
+`hormone2phenotype` is an independent software package and study. It integrates several independent third-party packages and public datasets — please cite them directly if used in your work:
+
+- **Single-cell hormone scoring and reference atlas:** [`Teichlab/hormone2cell`](https://github.com/Teichlab/hormone2cell) and the Human Hormone Cell Atlas (Fei et al., 2026)
+- **Regulatory variant-to-gene prediction:** AlphaGenome 2
+- **Public GWAS summary statistics:** FinnGen R13, UK Biobank (Neale Lab), Ruth et al. (2020), and CORNET (Crawford et al., 2021)
 
 ## License
 

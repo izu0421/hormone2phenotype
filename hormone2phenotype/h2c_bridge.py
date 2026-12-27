@@ -1,8 +1,8 @@
 """
-Native `hormone2cell` bridge for `hormone2phenotype`.
+Optional adapter for the independent `Teichlab/hormone2cell` package (Fei et al., 2026).
 
 Allows any user-supplied or bundled single-cell / single-nucleus `.h5ad` file
-to be scored LIVE using `Teichlab/hormone2cell` for both:
+to be scored using the third-party `hormone2cell` package for both:
   - Hormone-Producing Cell types (HPCs, specificity-adjusted enzymatic logic)
   - Hormone-Receiving Cell types (HRCs, receptor expression strength)
 

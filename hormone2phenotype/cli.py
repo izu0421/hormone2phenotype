@@ -29,8 +29,8 @@ def _build_parser() -> argparse.ArgumentParser:
         description=(
             "Map a clinical (hormone, phenotype, sex) hypothesis to a causal "
             "multi-organ endocrine circuit across Mendelian randomisation, "
-            "Hormone Cell Atlas / hormone2cell single-cell transcriptomics, "
-            "and cell-conditioned AlphaGenome 2."
+            "multi-organ single-cell transcriptomics (Hormone Cell Atlas and "
+            "optional hormone2cell .h5ad scoring), and cell-conditioned AlphaGenome 2."
         ),
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

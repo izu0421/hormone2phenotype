@@ -5,11 +5,12 @@ End-to-end framework mapping a clinical (hormone, phenotype, sex) hypothesis
 to a causal multi-organ endocrine circuit:
 
   1. Causal human genetics      (sex-stratified two-sample Mendelian randomisation)
-  2. Multi-organ single-cell    (Hormone Cell Atlas + live `hormone2cell` .h5ad scoring + ageing)
+  2. Multi-organ single-cell    (Hormone Cell Atlas + ageing lmer + optional .h5ad scoring via hormone2cell)
   3. Regulatory genomics        (cell-conditioned AlphaGenome 2 variant-to-gene mapping)
-  4. Publication-grade figures  (MR forest/scatter, scRNA-seq axis, live h2c, AG2 circuit, HTML report)
+  4. Publication-grade figures  (MR forest/scatter, scRNA-seq axis, optional .h5ad scoring, AG2 circuit, HTML report)
 
-Named in direct continuation of `hormone2cell` (Hormone Cell Atlas).
+Independent open-source package accompanying the `sleepMenopause` study;
+optionally uses the independent `Teichlab/hormone2cell` package for single-cell scoring.
 """
 
 __version__ = "0.2.0"

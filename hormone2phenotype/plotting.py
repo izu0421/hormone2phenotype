@@ -800,7 +800,7 @@ def write_html_report(
   {_img_tag("fig4_circuit_summary", "Graphical Abstract — End-to-End Neuroendocrine Circuit")}
   {_img_tag("fig1_mr_causality", "Figure 1 — Causal Human Genetics (Mendelian Randomisation)")}
   {_img_tag("fig2_single_cell_axis", "Figure 2 — Multi-Organ Single-Cell Axis (Hormone Cell Atlas)")}
-  {_img_tag("fig_h2c_live", "Figure 2b — Live hormone2cell Single-Cell Scoring (.h5ad)")}
+  {_img_tag("fig_h2c_live", "Figure 2b — Single-Cell .h5ad HPC & HRC Scoring (via hormone2cell)")}
   {_img_tag("fig3_alphagenome_circuit", "Figure 3 — Cell-Conditioned Regulatory Circuit (AlphaGenome 2)")}
   <footer>
     <p><strong>MR:</strong> {html.escape(mr.mode_note)}<br/>

@@ -1,7 +1,7 @@
 """
 Stage 2 — Multi-organ single-cell source/target & ageing trajectory mapping.
 
-Directly extends `hormone2cell` (Hormone Cell Atlas) by:
+Maps endocrine source/target tissues and ageing trajectories using Hormone Cell Atlas reference data (Fei et al., 2026) by:
   1. Ranking hormone-receiving tissues across all 37 organs (153 hormones supported).
   2. Ranking phenotype-relevant target cell types (e.g. neuronal subtypes in
      Hypothalamus & CerebralCortex for sleep / neuroendocrine phenotypes).
