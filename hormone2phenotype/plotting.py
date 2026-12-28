@@ -32,28 +32,28 @@ from .config import RunConfig
 from .mr import MRResult
 from .registry import HormoneSpec, PhenotypeSpec
 
-# Consistent publication palette
-NAVY  = "#111827"
-INK   = "#1E293B"
-SLATE = "#475569"
-MUTED = "#64748B"
-GREY  = "#CBD5E1"
-LIGHT = "#E2E8F0"
-BAND  = "#F8FAFC"
-RED   = "#C83E4D"
-BLUE  = "#2B5C8F"
-TEAL  = "#1E7A66"
-PLUM  = "#7E57A0"
-AMBER = "#D97724"
+# Consistent publication palette (PMC11586400 crimson/cerulean/grey + royal purple)
+NAVY  = "#18181B"
+INK   = "#18181B"
+SLATE = "#4B5563"
+MUTED = "#88898A"
+GREY  = "#CFCFD0"
+LIGHT = "#E5E7EB"
+BAND  = "#F5F6F7"
+RED   = "#DC262F"
+BLUE  = "#16A9E8"
+TEAL  = "#16A9E8"
+PLUM  = "#7C3AED"
+AMBER = "#7C3AED"
 MINUS = "\u2212"
 
 TISSUE_COL = {
     "AdrenalGland": RED,
-    "Hypothalamus": TEAL,
+    "Hypothalamus": BLUE,
     "Ovary": PLUM,
-    "Breast": BLUE,
-    "CerebralCortex": BLUE,
-    "Pituitary": AMBER,
+    "Breast": MUTED,
+    "CerebralCortex": "#0277BD",
+    "Pituitary": PLUM,
 }
 TISSUE_LABEL = {
     "AdrenalGland": "Adrenal",
@@ -195,7 +195,7 @@ def plot_mr_figure(
         yt.append(yy)
         if kind == "header":
             yl.append(label)
-            axF.axhspan(yy - 0.42, yy + 0.42, facecolor="#F1F5F9", edgecolor="none", zorder=0)
+            axF.axhspan(yy - 0.42, yy + 0.42, facecolor=BAND, edgecolor="none", zorder=0)
             continue
         yl.append(f"  {label}")
         sig = r.pval < 0.05
@@ -249,14 +249,14 @@ def plot_mr_figure(
         axS.errorbar(
             sc["beta_exp"], sc["beta_out"],
             xerr=sc["se_exp"], yerr=sc["se_out"],
-            fmt="o", markersize=2.6, color=SLATE, ecolor=GREY,
-            elinewidth=0.45, alpha=0.75, markeredgecolor=NAVY, markeredgewidth=0.3, zorder=2,
+            fmt="o", markersize=2.5, color="#222222", ecolor=GREY,
+            elinewidth=0.45, alpha=0.80, markeredgecolor="none", zorder=2,
         )
         xs = np.linspace(0, float(sc["beta_exp"].max()) * 1.05, 80)
         m_styles = [
-            ("IVW", RED, "-", 1.35),
-            ("Weighted median", BLUE, "--", 1.1),
-            ("MR-Egger", TEAL, ":", 1.1),
+            ("IVW", RED, "-", 1.5),
+            ("Weighted median", BLUE, "--", 1.2),
+            ("MR-Egger", PLUM, ":", 1.2),
         ]
         for mname, col, ls, lw in m_styles:
             if mname in mr.scatter_methods:
@@ -338,23 +338,23 @@ def plot_single_cell_figure(
     target_set = set(phenotype.target_tissues)
     source_set = set(atlas.top_source_tissues)
     cols_bar = [
-        TEAL if t in target_set else (PLUM if t in source_set else "#94A3B8")
+        BLUE if t in target_set else (PLUM if t in source_set else GREY)
         for t in ts["tissue"]
     ]
     axA1.barh(range(len(ts)), ts["max_strength"], height=0.68, color=cols_bar, edgecolor=NAVY, lw=0.5)
     axA1.set_yticks(range(len(ts)), ts["tissue"], fontsize=5.9)
     for lbl, t in zip(axA1.get_yticklabels(), ts["tissue"]):
         if t in target_set:
-            lbl.set_color(TEAL); lbl.set_fontweight("bold")
+            lbl.set_color("#0277BD"); lbl.set_fontweight("bold")
         elif t in source_set:
             lbl.set_color(PLUM); lbl.set_fontweight("bold")
     axA1.set_xlabel(f"Max {hormone.short_name} receptor strength", fontsize=6.4)
     axA1.set_title(f"a   Pan-tissue {hormone.short_name} reception (37 tissues)",
                    loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
     leg_t = [
-        Line2D([], [], marker="s", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Phenotype target"),
+        Line2D([], [], marker="s", color="none", markerfacecolor=BLUE, markeredgecolor=NAVY, markersize=4.5, label="Phenotype target"),
         Line2D([], [], marker="s", color="none", markerfacecolor=PLUM, markeredgecolor=NAVY, markersize=4.5, label="Source gland"),
-        Line2D([], [], marker="s", color="none", markerfacecolor="#94A3B8", markeredgecolor=NAVY, markersize=4.5, label="Other tissue"),
+        Line2D([], [], marker="s", color="none", markerfacecolor=GREY, markeredgecolor=NAVY, markersize=4.5, label="Other tissue"),
     ]
     axA1.legend(handles=leg_t, loc="lower right", frameon=False, fontsize=5.3)
 
@@ -364,7 +364,7 @@ def plot_single_cell_figure(
             u = atlas.adrenal_umap
             if len(u) > 9000:
                 u = u.sample(9000, random_state=42)
-            z_cols = {"ZG": "#2B5C8F", "ZF": "#D97724", "ZR": RED, "Medulla": "#94A3B8", "Capsule": "#CBD5E1"}
+            z_cols = {"ZG": "#F6B4B8", "ZF": "#EE6B72", "ZR": RED, "Medulla": MUTED, "Capsule": GREY}
             for zn, zcol in z_cols.items():
                 sub_u = u[u["zone"] == zn]
                 if not sub_u.empty:
@@ -385,7 +385,7 @@ def plot_single_cell_figure(
         rng = np.random.default_rng(42)
         for xi, g in enumerate(ov_genes):
             sg = ov[ov["gene"] == g]
-            for grp_lbl, xoff, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
+            for grp_lbl, xoff, col in [("<50", -0.17, MUTED), (">=50", +0.17, RED)]:
                 vals = sg[sg["menopause"] == grp_lbl]["mean_expr"].values
                 if len(vals) == 0:
                     continue
@@ -403,7 +403,7 @@ def plot_single_cell_figure(
         axB.set_ylim(-0.15, float(ov["mean_expr"].max()) + 0.65)
         axB.set_title("c   Ovarian theca interna decline (donor lmer)", loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
         axB.legend(handles=[
-            Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
+            Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
             Line2D([], [], marker="o", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Age \u226550 y"),
         ], loc="upper right", frameon=False, fontsize=5.5)
 
@@ -415,7 +415,7 @@ def plot_single_cell_figure(
         lm_ad = atlas.adrenal_lmer.set_index("gene") if (atlas.adrenal_lmer is not None and "gene" in atlas.adrenal_lmer.columns) else None
         for xi, g in enumerate(ad_genes):
             sg = ad_pb[ad_pb["gene"] == g]
-            for grp_lbl, xoff, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
+            for grp_lbl, xoff, col in [("<50", -0.17, MUTED), (">=50", +0.17, RED)]:
                 vals = sg[sg["age"] < 50]["mean_expr"].values if grp_lbl == "<50" else sg[sg["age"] >= 50]["mean_expr"].values
                 if len(vals) == 0:
                     continue
@@ -443,7 +443,7 @@ def plot_single_cell_figure(
         lm_ad = atlas.adrenal_lmer.set_index("gene") if (atlas.adrenal_lmer is not None and "gene" in atlas.adrenal_lmer.columns) else None
         for xi, g in enumerate(ad_genes):
             sg = ad_pb[ad_pb["gene"] == g]
-            for grp_lbl, xoff, col in [("<50", -0.17, TEAL), (">=50", +0.17, RED)]:
+            for grp_lbl, xoff, col in [("<50", -0.17, MUTED), (">=50", +0.17, RED)]:
                 vals = sg[sg["age"] < 50]["mean_expr"].values if grp_lbl == "<50" else sg[sg["age"] >= 50]["mean_expr"].values
                 if len(vals) == 0:
                     continue
@@ -461,7 +461,7 @@ def plot_single_cell_figure(
         axC.set_ylim(-0.12, float(ad_pb[ad_pb["gene"].isin(ad_genes)]["mean_expr"].max()) + 0.70)
         axC.set_title(f"b   Adrenal {zone_full} synthesis (11 female donors)", loc="left", fontsize=7.5, fontweight="bold", color=NAVY, pad=7)
         axC.legend(handles=[
-            Line2D([], [], marker="o", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
+            Line2D([], [], marker="o", color="none", markerfacecolor=MUTED, markeredgecolor=NAVY, markersize=4.5, label="Age <50 y"),
             Line2D([], [], marker="o", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Age \u226550 y"),
         ], loc="upper right", frameon=False, fontsize=5.5)
 
@@ -515,7 +515,7 @@ def plot_alphagenome_figure(
     h_hit, h_tot = ag2.enrichment_counts.get("hormone_adrenal", (0, 1))
     p_hit, p_tot = ag2.enrichment_counts.get("phenotype_adrenal", (0, 1))
     pcts = [100.0 * h_hit / max(h_tot, 1), 100.0 * p_hit / max(p_tot, 1)]
-    bars = axA.bar([0, 1], pcts, width=0.55, color=[RED, TEAL], edgecolor=NAVY, lw=0.65)
+    bars = axA.bar([0, 1], pcts, width=0.55, color=[RED, GREY], edgecolor=NAVY, lw=0.65)
     for b, num, den in zip(bars, [h_hit, p_hit], [h_tot, p_tot]):
         axA.text(b.get_x() + b.get_width() / 2.0, b.get_height() + 2.2,
                  f"{num}/{den}\n({100*num/max(den,1):.0f}%)", ha="center", va="bottom",
@@ -527,7 +527,7 @@ def plot_alphagenome_figure(
     if ag2.enrichment_adrenal_or is not None:
         axA.text(0.5, 0.93, f"Fisher OR = {ag2.enrichment_adrenal_or:.1f}\nP = {_fmt_p_plain(ag2.enrichment_adrenal_p)}",
                  transform=axA.transAxes, ha="center", va="top", fontsize=5.9, fontweight="bold",
-                 color=RED, bbox=dict(boxstyle="round,pad=0.25", fc="#FFF5F5", ec="#FECACA", lw=0.6))
+                 color=RED, bbox=dict(boxstyle="round,pad=0.25", fc="#FDF2F3", ec="#F6B4B8", lw=0.6))
 
     # Panel B: Top 12 ranked pathway regulatory variants (live values, disambiguated labels)
     top12 = pd.concat([
@@ -537,23 +537,23 @@ def plot_alphagenome_figure(
     yB = np.arange(len(top12))[::-1]
 
     # Highlight #1 hit (VDR) cleanly
-    axB.axhspan(yB[0] - 0.42, yB[0] + 0.42, facecolor="#FEF3C7", alpha=0.72, edgecolor="#F59E0B", lw=0.7, zorder=0)
+    axB.axhspan(yB[0] - 0.42, yB[0] + 0.42, facecolor="#FDE8E9", alpha=0.80, edgecolor=RED, lw=0.75, zorder=0)
     axB.axvline(0.0, color=MUTED, lw=0.75)
     axB.hlines(yB, 0.0, top12["raw_score"].values, color=GREY, lw=1.15)
     for yi, (_, r) in zip(yB, top12.iterrows()):
         is_top = (yi == yB[0])
-        col = "#B45309" if is_top else (TEAL if r["module_id"] == 2 else (RED if r["tissue"] == "AdrenalGland" else BLUE))
+        col = RED if is_top else (BLUE if r["module_id"] == 2 else (RED if r["tissue"] == "AdrenalGland" else (PLUM if r["tissue"] == "Ovary" else MUTED)))
         mk = "*" if is_top else ("D" if r["module_id"] == 2 else "o")
         sc = float(r["raw_score"])
-        axB.scatter(sc, yi, marker=mk, s=72 if is_top else 30, facecolor=col, edgecolor=NAVY, lw=0.6, zorder=3)
+        axB.scatter(sc, yi, marker=mk, s=76 if is_top else 30, facecolor=col, edgecolor=NAVY, lw=0.6, zorder=3)
         if is_top:
-            axB.text(0.06, yi, r["role"], va="center", ha="left", fontsize=5.8, fontweight="bold", color="#B45309")
+            axB.text(0.06, yi, r["role"], va="center", ha="left", fontsize=5.8, fontweight="bold", color=RED)
         else:
             axB.text(sc + (0.06 if sc >= 0 else -0.06), yi, r["role"], va="center",
                      ha="left" if sc >= 0 else "right", fontsize=5.6, color=INK)
 
     axB.set_yticks(yB, [_fmt_gene_label(g) for g in top12["display_label"]], fontsize=6.0)
-    axB.get_yticklabels()[0].set_color("#B45309"); axB.get_yticklabels()[0].set_fontweight("bold")
+    axB.get_yticklabels()[0].set_color(RED); axB.get_yticklabels()[0].set_fontweight("bold")
     lim_x = max(float(top12["raw_score"].abs().max()) * 1.45, 1.6)
     axB.set_xlim(-lim_x, lim_x)
     axB.set_xlabel("Predicted regulatory effect (log FC)", fontsize=6.4)
@@ -561,7 +561,7 @@ def plot_alphagenome_figure(
 
     # Panel C: Cell-type specificity z-score heatmap (disambiguated gene labels, active organs only!)
     mat = ag2.heatmap_matrix
-    cmap_z = LinearSegmentedColormap.from_list("h2p_div", ["#2B5C8F", "#8EB3D6", "#F7F8FA", "#E8989F", "#C83E4D"])
+    cmap_z = LinearSegmentedColormap.from_list("h2p_div", ["#0277BD", "#74CDF4", "#FFFFFF", "#F49398", "#DC262F"])
     im = axH.imshow(mat.values, cmap=cmap_z, vmin=-4.0, vmax=4.0, aspect="auto", interpolation="none")
 
     for r_i, c_j in ag2.heatmap_peaks:
@@ -588,7 +588,7 @@ def plot_alphagenome_figure(
     axH.set_yticks(range(len(mat.index)), [_fmt_gene_label(g) for g in mat.index], fontsize=6.0)
     for lbl, mid in zip(axH.get_yticklabels(), mods):
         if mid == 2:
-            lbl.set_color(TEAL); lbl.set_fontweight("bold")
+            lbl.set_color("#0277BD"); lbl.set_fontweight("bold")
     axH.set_xticks([])
     for sp in axH.spines.values():
         sp.set_visible(False)
@@ -639,7 +639,7 @@ def plot_circuit_summary(
     def _card(x0: float, accent: str, num: str, title: str, lines: List[tuple]):
         ax.add_patch(FancyBboxPatch((x0, card_y), card_w, card_h,
                                     boxstyle="round,pad=0.004,rounding_size=0.018",
-                                    facecolor="#FAFCFE", edgecolor=LIGHT, lw=1.0))
+                                    facecolor="#FAFAFA", edgecolor=LIGHT, lw=1.0))
         ax.plot([x0 + 0.012, x0 + card_w - 0.012], [card_y + card_h - 0.015, card_y + card_h - 0.015],
                 color=accent, lw=2.6, solid_capstyle="round")
         ax.text(x0 + 0.015, card_y + card_h - 0.055, f"{num}  {title}",
@@ -651,7 +651,7 @@ def plot_circuit_summary(
             yy -= gap
 
     # Card 1: Input query
-    _card(cols_x[0], RED, "1", "Query", [
+    _card(cols_x[0], NAVY, "1", "Query", [
         ("Hormone", 7.2, True, MUTED, 0.042),
         (hormone.display_name, 9.2, True, NAVY, 0.095),
         ("Phenotype", 7.2, True, MUTED, 0.042),
@@ -684,7 +684,7 @@ def plot_circuit_summary(
             ("GWAS input needed", 8.8, True, MUTED, 0.075),
             ("Supply --exposure-gwas and\n--outcome-gwas to test\ncausal MR directly.", 7.5, False, SLATE, 0.15),
         ]
-    _card(cols_x[1], PLUM, "2", "Causal genetics", mr_lines)
+    _card(cols_x[1], RED, "2", "Causal genetics", mr_lines)
 
     # Card 3: Single-cell axis
     if atlas.status != "unavailable":
@@ -695,19 +695,19 @@ def plot_circuit_summary(
             (src_txt, 8.8, True, PLUM, 0.075),
             (age_note, 7.5, False, SLATE, 0.115),
             ("Top receiving cell type", 7.2, True, MUTED, 0.042),
-            (atlas.top_target_celltype or "n/a", 8.0, True, TEAL, 0.090),
+            (atlas.top_target_celltype or "n/a", 8.0, True, "#0277BD", 0.090),
             (f"Receptor strength = {atlas.top_target_strength:.2f}\n({atlas.n_celltypes_expressing:,} HCA cell types)", 7.4, False, SLATE, 0.08),
         ]
     else:
         sc_lines = [("HCA table not loaded", 8.2, True, MUTED, 0.08)]
-    _card(cols_x[2], BLUE, "3", "Single-cell axis", sc_lines)
+    _card(cols_x[2], PLUM, "3", "Single-cell axis", sc_lines)
 
     # Card 4: Regulatory targets (AlphaGenome 2)
     if ag2.status != "unavailable" and ag2.top_regulatory_targets:
         ag_lines = [
             ("Top regulatory targets", 7.2, True, MUTED, 0.048),
-            (", ".join(ag2.top_regulatory_targets[:3]), 9.2, True, AMBER, 0.072),
-            (", ".join(ag2.top_regulatory_targets[3:6]), 8.2, True, TEAL, 0.085),
+            (", ".join(ag2.top_regulatory_targets[:3]), 9.2, True, RED, 0.072),
+            (", ".join(ag2.top_regulatory_targets[3:6]), 8.2, True, "#0277BD", 0.085),
             (f"Adrenal enrichment:\nOR = {ag2.enrichment_adrenal_or:.1f}, P = {_fmt_p_plain(ag2.enrichment_adrenal_p)}",
              7.6, False, NAVY, 0.110),
             (f"{ag2.n_variants} variants scored across\n{ag2.n_celltypes} HCA cell pools", 7.3, False, SLATE, 0.090),
@@ -717,7 +717,7 @@ def plot_circuit_summary(
             ("AlphaGenome 2 ready", 8.6, True, MUTED, 0.075),
             ("Run with --run-ag2-live and\nALPHAGENOME_API_KEY to\nscore lead variants across\nHCA cell pools.", 7.4, False, SLATE, 0.16),
         ]
-    _card(cols_x[3], TEAL, "4", "Regulatory circuit", ag_lines)
+    _card(cols_x[3], BLUE, "4", "Regulatory circuit", ag_lines)
 
     # Connecting arrows between the 4 stages
     for x0 in cols_x[:-1]:
@@ -768,19 +768,19 @@ def write_html_report(
 <meta charset="utf-8"/>
 <title>hormone2phenotype — {html.escape(hormone.display_name)} to {html.escape(phenotype.display_name)} ({html.escape(sex)})</title>
 <style>
-  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #1E293B; background: #F8FAFC; margin: 0; padding: 28px; }}
+  body {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; color: #18181B; background: #FAFAFA; margin: 0; padding: 28px; }}
   .wrap {{ max-width: 1120px; margin: 0 auto; }}
-  header {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #E2E8F0; padding-bottom: 14px; margin-bottom: 22px; }}
-  h1 {{ font-size: 26px; margin: 0; color: #111827; }}
-  .sub {{ color: #475569; font-size: 15px; }}
+  header {{ display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #E5E7EB; padding-bottom: 14px; margin-bottom: 22px; }}
+  h1 {{ font-size: 26px; margin: 0; color: #18181B; }}
+  .sub {{ color: #4B5563; font-size: 15px; }}
   .grid {{ display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 24px; }}
-  .kpi {{ background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 16px; }}
-  .kpi .lbl {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #64748B; font-weight: 700; }}
-  .kpi .val {{ font-size: 15px; font-weight: 700; color: #111827; margin-top: 6px; }}
-  .card {{ background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }}
-  .card h2 {{ font-size: 16px; margin: 0 0 12px 0; color: #111827; }}
+  .kpi {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 10px; padding: 14px 16px; }}
+  .kpi .lbl {{ font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #88898A; font-weight: 700; }}
+  .kpi .val {{ font-size: 15px; font-weight: 700; color: #18181B; margin-top: 6px; }}
+  .card {{ background: #fff; border: 1px solid #E5E7EB; border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }}
+  .card h2 {{ font-size: 16px; margin: 0 0 12px 0; color: #18181B; }}
   img {{ width: 100%; height: auto; border-radius: 6px; }}
-  footer {{ color: #64748B; font-size: 12px; margin-top: 24px; }}
+  footer {{ color: #88898A; font-size: 12px; margin-top: 24px; }}
 </style>
 </head>
 <body>
