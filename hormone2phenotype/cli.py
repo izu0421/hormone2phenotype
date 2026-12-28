@@ -53,6 +53,7 @@ def _build_parser() -> argparse.ArgumentParser:
     r.add_argument("--ag2-dir", default=None, help="Optional explicit path to AlphaGenome 2 output directory")
     r.add_argument("--pval-threshold", type=float, default=5e-8, help="GWAS P-value threshold for live MR instruments (default: 5e-8)")
     r.add_argument("--clump-kb", type=int, default=10_000, help="Distance clumping window in kb for live MR (default: 10000)")
+    r.add_argument("--clump-r2", type=float, default=0.01, help="LD clumping r2 threshold for bundled 1000G-EUR MR SNPs (0.01 or 0.001; default: 0.01)")
     r.add_argument("--include-breast", action="store_true", help="Include off-target breast cell pools in AlphaGenome 2 heatmap")
     r.add_argument("--formats", default="pdf,png,svg", help="Comma-separated figure formats (default: pdf,png,svg)")
     r.add_argument("--quiet", action="store_true", help="Suppress progress output")
@@ -119,8 +120,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.command == "check-env":
         paths = DataPaths.discover(data_dir=args.data_dir)
-        print(f"hormone2phenotype v{__version__} environment check:")
-        for k in ("project_root", "data_cache_dir", "htc_csv", "hpc_tissue_csv", "ag2_dir", "mr_r13_cache_dir"):
+        print(f"hormone2phenotype v{__version__} environment check (zero-cache):")
+        for k in ("project_root", "data_dir", "mr_snps_dir", "ageing_h5ad_path", "htc_csv", "hpc_tissue_csv", "ag2_dir"):
             v = getattr(paths, k)
             mark = "OK" if (v and Path(v).exists()) else "missing"
             print(f"  {k:<18} [{mark:<7}] {v}")
@@ -157,6 +158,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             paths=paths,
             pval_threshold=args.pval_threshold,
             clump_kb=args.clump_kb,
+            clump_r2=args.clump_r2,
             include_offtarget_breast=args.include_breast,
             formats=tuple(f.strip().lower() for f in args.formats.split(",") if f.strip()),
         )

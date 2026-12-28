@@ -59,6 +59,8 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
         mr.summary_table.to_csv(tables_dir / "mr_summary.tsv", sep="\t", index=False)
     if mr.scatter_df is not None:
         mr.scatter_df.to_csv(tables_dir / "mr_harmonised_snps.tsv", sep="\t", index=False)
+    if mr.loo_df is not None:
+        mr.loo_df.to_csv(tables_dir / "mr_loo_live.tsv", sep="\t", index=False)
     if verbose:
         print(f"  [1/4 MR]          {mr.status} — {mr.mode_note}")
 
@@ -68,6 +70,10 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
         atlas.tissue_summary.to_csv(tables_dir / "hca_tissue_summary.tsv", sep="\t", index=False)
     if atlas.target_celltypes is not None:
         atlas.target_celltypes.to_csv(tables_dir / "hca_target_celltypes.tsv", sep="\t", index=False)
+    if atlas.ovary_lmer is not None and not atlas.ovary_lmer.empty:
+        atlas.ovary_lmer.to_csv(tables_dir / "ovary_lmer_live.tsv", sep="\t", index=False)
+    if atlas.adrenal_lmer is not None and not atlas.adrenal_lmer.empty:
+        atlas.adrenal_lmer.to_csv(tables_dir / "adrenal_lmer_live.tsv", sep="\t", index=False)
     if verbose:
         print(f"  [2/4 Atlas]       {atlas.status} — {atlas.mode_note}")
 

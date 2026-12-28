@@ -31,16 +31,16 @@ In Colab you can:
 
 ## Bundled datasets & direct downloaders
 
-This repository ships compact, ready-to-run reference datasets right inside `data/` (~15.9 MB total):
+This repository ships **cleaned, non-cached input datasets** right inside `data/` (~31 MB total) — **zero pre-computed MR or `lmer` result caches**; every statistical test is computed live from scratch on each run:
 
 | Path | Size | Contents |
 |------|------|----------|
-| [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 real female single cells/nuclei** × 28,056 HGNC genes (raw UMI counts) spanning **AdrenalGland** (11-female multi-donor ZG/ZF/ZR/medulla, scRNA + snRNA), **Ovary** (theca interna, granulosa, theca stroma), and **Hypothalamus** (posterior/middle/anterior neurons + glia) — formatted for optional single-cell scoring via `hormone2cell`. |
-| `data/demo_gwas/` | 0.18 MB | **9 instant bundled real-GWAS hormone × disease presets** (`Bioavailable T`, `SHBG`, `Cortisol` × `Insomnia`, `Sleep Disorders`, `Major Depression`, `BMI/Metabolic`) for <2 s live two-sample MR testing in Colab. |
-| `data/reference/hca_female_htc.csv.gz` | 2.1 MB | Hormone Cell Atlas receiving strengths across **153 hormones × 37 female tissues** (2,083 cell types) mapped to **19 curated disease & clinical phenotypes**. |
-| `data/reference/adrenal_*`, `pseudobulk_ovary_breast.csv`, `sc_lmer_results.tsv` | 0.7 MB | Donor-level REML `lmer` ageing tables (ovary theca interna + 11-female 4-study adrenal cortex) and projected UMAP coordinates. |
-| `data/reference/mr_r13_*`, `mr_validation_mrlap.tsv` | 0.1 MB | Cached 1000G-EUR MR results (`Bioavailable T`, `Total T`, `SHBG` → FinnGen R13 & UKB Female insomnia). |
-| `data/reference/ag2_multidonor/` | 0.3 MB | Multi-donor cell-conditioned AlphaGenome 2 variant-to-gene scores (45 variants × 33–50 female cell pools). |
+| [`data/h5ad/female_ovary_adrenal_ageing.h5ad`](data/h5ad/female_ovary_adrenal_ageing.h5ad) | 16.3 MB | **226,986 cleaned female single cells/nuclei** across HCA Ovary (13 donors), Breast (132 donors), and 11-female 4-study normal Adrenal Cortex (ZG/ZF/ZR) × 37 steroidogenic/receptor/marker genes — used to fit **LIVE REML donor-level mixed-effects ageing models (`MixedLM`)** on every run. |
+| [`data/h5ad/female_endocrine_axis_demo.h5ad`](data/h5ad/female_endocrine_axis_demo.h5ad) | 12.7 MB | **1,660 real female single cells/nuclei** × 28,056 HGNC genes (raw UMI counts) spanning **AdrenalGland**, **Ovary**, and **Hypothalamus** — formatted for optional whole-transcriptome single-cell scoring via `hormone2cell`. |
+| `data/mr_snps/` | 0.17 MB | **18 cleaned, harmonised 1000G-EUR MR SNP tables** (`Bioavailable T`, `Total T`, `SHBG`, `BMI`, `Cortisol`, MVMR & Reverse MR across FinnGen R13 & UK Biobank Female, `r² < 0.01` and `r² < 0.001`) — IVW, Weighted Median, MR-Egger, Leave-One-Out, and meta-analysis are computed **100% live** from these SNPs. |
+| `data/demo_gwas/` | 0.18 MB | **9 instant bundled real-GWAS hormone × disease SNP panels** (`Bioavailable T`, `SHBG`, `Cortisol` × `Insomnia`, `Sleep Disorders`, `Major Depression`, `BMI/Metabolic`) for <2 s live clumping, harmonisation, and MR in Colab. |
+| `data/reference/hca_female_htc.csv.gz` | 2.1 MB | Human Hormone Cell Atlas receiving strengths across **153 hormones × 37 female tissues** (2,083 cell types) mapped to **19 curated disease & clinical phenotypes**. |
+| `data/reference/ag2_multidonor/` | 0.3 MB | Raw per-variant AlphaGenome 2 API scores (45 variants × 33–50 female cell pools) for live Fisher enrichment and target nomination. |
 
 For any other hormone or disease (31 verified full public GWAS including FinnGen R13 Alzheimer's, Type 2 Diabetes, Hypertension, Coronary Heart Disease, Atrial Fibrillation, Osteoporosis, Endometriosis, Autoimmune Hypothyroidism, Rheumatoid Arthritis, Migraine, Anxiety, Sleep Apnoea, Depression, Insomnia; Neale Lab UKB Female Breast Cancer, Asthma, BMI; Ruth et al. 2020; CORNET 2021), `hormone2phenotype.datasets` downloads summary statistics directly:
 

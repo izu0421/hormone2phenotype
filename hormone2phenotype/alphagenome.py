@@ -1,15 +1,14 @@
 """
-Stage 3 — Cell-conditioned AlphaGenome 2 variant-to-gene regulatory mapping.
+Stage 3 — Cell-conditioned AlphaGenome 2 variant-to-gene regulatory mapping (zero-cache analytics).
 
 Maps hormone + phenotype GWAS lead variants to their cell-type-specific
-regulatory target genes across sex-matched Hormone Cell Atlas cell pools:
-  - Uses pre-scored multi-donor AlphaGenome 2 outputs when cached for the
-    queried hormone-phenotype axis (e.g. testosterone/androgen + insomnia).
-  - Supports live AlphaGenome 2 API scoring (`alphagenome.models.v2`) when
-    `ALPHAGENOME_API_KEY`, a variants CSV, and cell-pool `.h5ad` files are
-    supplied with `run_ag2_live=True`.
-  - Computes unbiased organ-enrichment Fisher tests (source gland vs target
-    organ double dissociation) and disambiguates duplicate gene labels cleanly.
+regulatory target genes across sex-matched cell pools:
+  - Computes unbiased organ-enrichment Fisher exact tests, active-organ peak
+    cell-type nominations, and cross-pool z-score heatmaps LIVE from raw
+    per-variant AlphaGenome 2 API score tables (`cc_variant_summary_multidonor.csv`
+    and `cc_nominated_gene_multidonor.csv`).
+  - Supports re-querying Google DeepMind's AlphaGenome 2 API directly when
+    `ALPHAGENOME_API_KEY` is provided (`run_ag2_live=True`).
 """
 
 from __future__ import annotations
@@ -106,7 +105,7 @@ BIO_CELLTYPE_ORDER: List[Tuple[str, str]] = [
 class AlphaGenomeResult:
     """Structured output of Stage 3 (AlphaGenome 2 regulatory circuit)."""
 
-    status: str                                  # "completed_cached" | "completed_live" | "unavailable"
+    status: str                                  # "computed_from_ag2_scores" | "completed_live" | "unavailable"
     mode_note: str
     n_variants: int = 0
     n_celltypes: int = 0
@@ -150,9 +149,9 @@ def run_alphagenome_stage(
         return AlphaGenomeResult(
             status="unavailable",
             mode_note=(
-                f"No cached AlphaGenome 2 cell-conditioned matrix for ({hormone.key}, {phenotype.key}, {sex}). "
+                f"No AlphaGenome 2 variant score table for ({hormone.key}, {phenotype.key}, {sex}). "
                 f"Provide --ag2-dir with cc_variant_summary*.csv and cc_nominated_gene*.csv, or set "
-                f"ALPHAGENOME_API_KEY and pass --run-ag2-live."
+                f"ALPHAGENOME_API_KEY to query the AlphaGenome 2 API."
             ),
         )
 
@@ -231,10 +230,11 @@ def run_alphagenome_stage(
     top_targets = cur_df.sort_values("abs_score", ascending=False)["nominated_gene"].drop_duplicates().head(6).tolist()
 
     return AlphaGenomeResult(
-        status="completed_cached",
+        status="computed_from_ag2_scores",
         mode_note=(
-            f"Multi-donor AlphaGenome 2 cell-conditioned scoring ({len(ccs)} variants across "
-            f"{len(cols)} female HCA cell pools in {', '.join(keep_tissues)})."
+            f"Live enrichment & peak-cell nomination from AlphaGenome 2 variant scores "
+            f"({len(ccs)} variants across {len(cols)} female cell pools in {', '.join(keep_tissues)}; "
+            f"Fisher adrenal OR = {or_adr:.1f}, P = {p_adr:.3g})."
         ),
         n_variants=len(ccs),
         n_celltypes=len(cols),

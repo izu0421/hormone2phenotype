@@ -49,7 +49,8 @@ def test_dataset_catalog_and_bundled_reference():
 
     paths = DataPaths.discover()
     assert paths.htc_csv is not None and paths.htc_csv.exists()
-    assert paths.data_cache_dir is not None and paths.data_cache_dir.exists()
+    assert paths.mr_snps_dir is not None and paths.mr_snps_dir.exists()
+    assert paths.ageing_h5ad_path is not None and paths.ageing_h5ad_path.exists()
     h5 = get_demo_h5ad_path("female_endocrine_axis", verbose=False)
     assert h5.exists() and h5.stat().st_size > 1_000_000
 
@@ -117,10 +118,10 @@ def test_live_mr_estimators_synthetic(tmp_path: Path):
     assert (tmp_path / "live_run" / "report.html").exists()
 
 
-def test_full_cached_testosterone_insomnia_female(tmp_path: Path):
-    """Integration test against bundled multi-modal reference datasets."""
+def test_full_live_testosterone_insomnia_female(tmp_path: Path):
+    """End-to-end ZERO-CACHE integration test computing MR & donor MixedLM live from SNPs & .h5ad."""
     paths = DataPaths.discover()
-    assert paths.data_cache_dir and paths.htc_csv
+    assert paths.mr_snps_dir and paths.ageing_h5ad_path and paths.htc_csv
 
     res = run_pipeline(
         RunConfig(
@@ -133,18 +134,26 @@ def test_full_cached_testosterone_insomnia_female(tmp_path: Path):
         ),
         verbose=False,
     )
-    assert res.mr.status == "completed_cached"
-    assert res.mr.primary_nsnp == 137
+    assert res.mr.status == "completed_live"
+    assert res.mr.primary_nsnp >= 137
     assert res.mr.primary_pval < 0.03
     assert res.atlas.status == "completed"
+    assert res.atlas.ovary_lmer is not None and not res.atlas.ovary_lmer.empty
+    assert res.atlas.adrenal_lmer is not None and not res.atlas.adrenal_lmer.empty
+    sult_row = res.atlas.adrenal_lmer[res.atlas.adrenal_lmer["gene"] == "SULT2A1"].iloc[0]
+    assert sult_row["p_value"] < 0.02 and sult_row["beta"] < -0.5
     assert "GLU-3" in (res.atlas.top_target_celltype or "")
-    assert res.alphagenome.status == "completed_cached"
+    assert res.alphagenome.status == "computed_from_ag2_scores"
     assert "VDR" in res.alphagenome.top_regulatory_targets
     assert res.alphagenome.heatmap_matrix.index.is_unique
     for stem in ("fig1_mr_causality", "fig2_single_cell_axis", "fig3_alphagenome_circuit", "fig4_circuit_summary"):
         assert (tmp_path / "bioT_insomnia_F" / f"{stem}.png").exists()
+    assert (tmp_path / "bioT_insomnia_F" / "tables" / "ovary_lmer_live.tsv").exists()
+    assert (tmp_path / "bioT_insomnia_F" / "tables" / "adrenal_lmer_live.tsv").exists()
+    assert (tmp_path / "bioT_insomnia_F" / "tables" / "mr_loo_live.tsv").exists()
     payload = json.loads((tmp_path / "bioT_insomnia_F" / "circuit_summary.json").read_text())
     assert payload["query"]["sex"] == "female"
+    assert payload["mr"]["status"] == "completed_live"
 
 
 def test_live_hormone2cell_demo_h5ad(tmp_path: Path):

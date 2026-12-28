@@ -521,6 +521,18 @@ PUBLIC_H5AD_CATALOG: Dict[str, DatasetSpec] = {
         approx_size_mb=13,
         notes="Bundled directly in GitHub; ready for hormone2cell.",
     ),
+    "female_ovary_adrenal_ageing": DatasetSpec(
+        key="female_ovary_adrenal_ageing",
+        kind="h5ad",
+        title="Full-donor female Ovary, Breast & 11-female Adrenal ageing atlas",
+        cohort="HCA Ovary (13 donors) + Breast (132 donors) + 11-female 4-study Adrenal (226,986 cells, 37 genes)",
+        sex="female",
+        sample_size="226,986 cells (scRNA + snRNA)",
+        filename="female_ovary_adrenal_ageing.h5ad",
+        urls=(f"{GITHUB_RAW_BASE}/data/h5ad/female_ovary_adrenal_ageing.h5ad",),
+        approx_size_mb=16,
+        notes="Bundled directly in GitHub for LIVE donor-level REML MixedLM ageing reproduction (zero caching).",
+    ),
     "pancreas_hormone2cell": DatasetSpec(
         key="pancreas_hormone2cell",
         kind="h5ad",
@@ -536,21 +548,22 @@ PUBLIC_H5AD_CATALOG: Dict[str, DatasetSpec] = {
 }
 
 REFERENCE_BUNDLE_FILES: Tuple[str, ...] = (
-    "hca_female_htc.csv.gz",
-    "hca_female_hpc_tissue.csv",
-    "hca_female_hpc_broadct.csv",
-    "pseudobulk_ovary_breast.csv",
-    "sc_lmer_results.tsv",
-    "adrenal_female_pseudobulk.csv",
-    "adrenal_female_lmer_results.tsv",
-    "adrenal_11donor_projected_umap.csv.gz",
-    "mr_r13_forward.tsv",
-    "mr_validation_mrlap.tsv",
-    "mr_r13_ldsc.tsv",
-    "mr_r13_loo.tsv",
-    "mr_r13_cache/univ_harm_BioT_FG_R13.tsv",
-    "ag2_multidonor/cc_variant_summary_multidonor.csv",
-    "ag2_multidonor/cc_nominated_gene_multidonor.csv",
+    "reference/hca_female_htc.csv.gz",
+    "reference/hca_female_hpc_tissue.csv",
+    "reference/hca_female_hpc_broadct.csv",
+    "reference/ag2_multidonor/cc_variant_summary_multidonor.csv",
+    "reference/ag2_multidonor/cc_nominated_gene_multidonor.csv",
+    "h5ad/female_ovary_adrenal_ageing.h5ad",
+    "mr_snps/bioavailable_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
+    "mr_snps/bioavailable_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+    "mr_snps/bioavailable_t_female__ukb_female_insomnia.tsv.gz",
+    "mr_snps/total_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
+    "mr_snps/total_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+    "mr_snps/total_t_female__ukb_female_insomnia.tsv.gz",
+    "mr_snps/shbg_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+    "mr_snps/shbg_female__ukb_female_insomnia.tsv.gz",
+    "mr_snps/cortisol__finngen_r13_depression.tsv.gz",
+    "mr_snps/cortisol__ukb_female_depression.tsv.gz",
 )
 
 
@@ -839,21 +852,21 @@ def ensure_reference_data(
     force_download: bool = False,
     verbose: bool = True,
 ) -> Path:
-    """Ensure the compact `hormone2phenotype` reference bundle (~3.2 MB) is present locally."""
+    """Ensure cleaned input datasets (`.h5ad`, MR SNPs, HCA atlas, AG2 scores) are present locally."""
     if not force_download:
         repo_data = _repo_data_dir()
         if repo_data is not None and (repo_data / "reference" / "hca_female_htc.csv.gz").exists():
-            return repo_data / "reference"
+            return repo_data
 
-    ref_dir = Path(dest_dir).expanduser().resolve() if dest_dir else (default_cache_dir() / "reference")
-    ref_dir.mkdir(parents=True, exist_ok=True)
+    data_root = Path(dest_dir).expanduser().resolve() if dest_dir else (default_cache_dir() / "data")
+    data_root.mkdir(parents=True, exist_ok=True)
 
-    missing = [rel for rel in REFERENCE_BUNDLE_FILES if force_download or not (ref_dir / rel).exists()]
+    missing = [rel for rel in REFERENCE_BUNDLE_FILES if force_download or not (data_root / rel).exists()]
     if missing and verbose:
-        print(f"[hormone2phenotype] Fetching {len(missing)} compact reference files from github.com/{GITHUB_REPO}...")
+        print(f"[hormone2phenotype] Fetching {len(missing)} cleaned input files from github.com/{GITHUB_REPO}...")
     for rel in missing:
-        url = f"{GITHUB_RAW_BASE}/data/reference/{rel}"
-        download_file(url, ref_dir / rel, overwrite=force_download, verbose=False)
+        url = f"{GITHUB_RAW_BASE}/data/{rel}"
+        download_file(url, data_root / rel, overwrite=force_download, verbose=False)
     if missing and verbose:
-        print(f"[ok] Reference bundle ready at {ref_dir}")
-    return ref_dir
+        print(f"[ok] Input datasets ready at {data_root}")
+    return data_root

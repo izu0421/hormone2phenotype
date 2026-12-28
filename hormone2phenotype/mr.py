@@ -1,16 +1,18 @@
 """
-Stage 1 — Causal human genetics (Mendelian Randomisation).
+Stage 1 — Causal human genetics (100% live Mendelian Randomisation, zero caching).
 
-Supports two execution modes:
-  1. Custom GWAS summary-statistics mode:
-     Runs a self-contained pure-Python two-sample MR suite (genome-wide
-     instrument selection, distance clumping, allele harmonisation with
-     palindromic-SNP QC, multiplicative random-effects IVW, Weighted Median,
-     MR-Egger + intercept, Cochran's Q, F-statistics, and Leave-One-Out).
-  2. Cached Biobank MR mode:
-     Loads exact 1000G-EUR LD-clumped (r² < 0.001, 10 Mb) FinnGen R13 +
-     UKB sex-matched MRlap + liability-scale meta-analysis + LDSC diagnostics
-     when available for the queried (hormone, phenotype, sex) triple.
+Computes EVERY MR estimator live from SNP-level data — never reads pre-computed
+summary caches:
+  1. Live GWAS summary-statistics mode:
+     Streams full or subset exposure/outcome GWAS files, performs P-value
+     selection, distance clumping, allele harmonisation with palindromic-SNP
+     QC, multiplicative random-effects IVW, Weighted Median (bootstrap),
+     MR-Egger + intercept, Cochran's Q, F-statistics, and Leave-One-Out IVW.
+  2. Live bundled harmonised MR SNPs mode (`data/mr_snps/*.tsv.gz`):
+     Loads the cleaned 1000G-EUR clumped & harmonised SNP tables uploaded to
+     GitHub and computes IVW, Weighted Median, MR-Egger, chr17 SHBG sensitivity,
+     Leave-One-Out IVW, liability-scale transformation, and FinnGen R13 +
+     UK Biobank Female meta-analysis live from scratch on every run.
 """
 
 from __future__ import annotations
@@ -48,9 +50,9 @@ class MRRow:
 
 @dataclass
 class MRResult:
-    """Structured output of Stage 1 (Mendelian randomisation)."""
+    """Structured output of Stage 1 (live Mendelian randomisation)."""
 
-    status: str              # "completed_cached" | "completed_live" | "unavailable"
+    status: str              # "completed_live" | "unavailable"
     mode_note: str
     primary_beta: Optional[float] = None
     primary_se: Optional[float] = None
@@ -71,14 +73,14 @@ class MRResult:
     ldsc_gcov_int_p: Optional[float] = None
     forest_rows: List[MRRow] = field(default_factory=list)
     scatter_df: Optional[pd.DataFrame] = None      # cols: beta_exp, se_exp, beta_out, se_out, SNP
-    scatter_methods: Dict[str, Tuple[float, float, float]] = field(default_factory=dict)  # method -> (slope, intercept, pval)
+    scatter_methods: Dict[str, Tuple[float, float, float]] = field(default_factory=dict)
     scatter_title: str = ""
     loo_df: Optional[pd.DataFrame] = None
     summary_table: Optional[pd.DataFrame] = None
 
 
 # ---------------------------------------------------------------------------
-# Pure-Python Two-Sample MR statistical estimators (for live custom GWAS)
+# Pure-Python Two-Sample MR statistical estimators (always computed live)
 # ---------------------------------------------------------------------------
 _COMPLEMENT = {"A": "T", "T": "A", "C": "G", "G": "C"}
 
@@ -111,20 +113,17 @@ def _read_gwas(
     keep_snps: Optional[Set[str]] = None,
     keep_chrpos: Optional[Set[Tuple[str, int]]] = None,
 ) -> pd.DataFrame:
-    """Fast, low-memory line-streaming GWAS reader for GWAMA, GWAS Catalog, FinnGen, and Neale UKB formats."""
+    """Fast, low-memory line-streaming GWAS reader for GWAMA, GWAS Catalog, FinnGen, and Neale UKB."""
     with open(path, "rb") as fb:
         is_gz = fb.read(2) == b"\x1f\x8b"
     opener = (lambda p: gzip.open(p, "rt", errors="replace")) if is_gz else (lambda p: open(p, "r", errors="replace"))
 
     hdr_line = _open_text_head(path)
     if "\t" in hdr_line:
-        sep = "\t"
         split_fn = lambda s: s.rstrip("\r\n").split("\t")
     elif "," in hdr_line:
-        sep = ","
         split_fn = lambda s: s.rstrip("\r\n").split(",")
     else:
-        sep = None
         split_fn = lambda s: s.split()
     cols = split_fn(hdr_line)
 
@@ -148,9 +147,7 @@ def _read_gwas(
         raise ValueError(f"GWAS file {path} missing required columns: {missing} (found {cols})")
 
     cidx = {c: i for i, c in enumerate(cols)}
-    i_b = cidx[beta]
-    i_se = cidx[se]
-    i_p = cidx[pval]
+    i_b, i_se, i_p = cidx[beta], cidx[se], cidx[pval]
     i_eaf = cidx[eaf] if eaf is not None else None
     keep_cp_str: Optional[Set[str]] = (
         {f"{str(c).replace('chr', '')}:{int(p)}" for c, p in keep_chrpos}
@@ -168,8 +165,7 @@ def _read_gwas(
                 parts = split_fn(line)
                 if len(parts) < min_len:
                     continue
-                vtok = parts[i_v]
-                sp_v = vtok.split(":")
+                sp_v = parts[i_v].split(":")
                 if len(sp_v) < 4:
                     continue
                 c_tok = sp_v[0][3:] if sp_v[0].startswith("chr") else sp_v[0]
@@ -195,9 +191,7 @@ def _read_gwas(
                         pass
                 rows.append((cp_key, c_tok, pos_i, bv, sv, pv, sp_v[3].upper(), sp_v[2].upper(), eaf_v))
     else:
-        i_snp = cidx[snp]
-        i_ea = cidx[ea]
-        i_oa = cidx[oa]
+        i_snp, i_ea, i_oa = cidx[snp], cidx[ea], cidx[oa]
         i_chr = cidx[chrom] if chrom is not None else None
         i_pos = cidx[pos] if pos is not None else None
         min_len = max(i_snp, i_b, i_se, i_p, i_ea, i_oa) + 1
@@ -213,11 +207,7 @@ def _read_gwas(
                     if raw_snp in keep_snps:
                         matched_snp = raw_snp
                     elif "," in raw_snp:
-                        found = None
-                        for tok in raw_snp.split(","):
-                            if tok in keep_snps:
-                                found = tok
-                                break
+                        found = next((tok for tok in raw_snp.split(",") if tok in keep_snps), None)
                         if found is None:
                             continue
                         matched_snp = found
@@ -238,8 +228,7 @@ def _read_gwas(
                         continue
                 except ValueError:
                     continue
-                c_val = ""
-                p_val = float("nan")
+                c_val, p_val = "", float("nan")
                 if i_chr is not None and i_pos is not None and i_chr < len(parts) and i_pos < len(parts):
                     c_raw = parts[i_chr]
                     c_val = c_raw[3:] if c_raw.startswith("chr") else c_raw
@@ -273,7 +262,7 @@ def _distance_clump(df: pd.DataFrame, window_kb: int = 10_000) -> pd.DataFrame:
 
     win = window_kb * 1000
     kept = []
-    for chrom, grp in df.groupby("chr", sort=False):
+    for _, grp in df.groupby("chr", sort=False):
         sel_pos: List[float] = []
         for idx, row in grp.iterrows():
             p = float(row["pos"])
@@ -291,7 +280,6 @@ def _harmonise(exp: pd.DataFrame, out: pd.DataFrame) -> pd.DataFrame:
         ea2, oa2 = r["ea_out"], r["oa_out"]
         b1, b2 = float(r["beta_exp"]), float(r["beta_out"])
         if _is_palindromic(ea1, oa1):
-            # Drop ambiguous palindromic SNPs with intermediate MAF (0.42–0.58)
             eaf1 = r.get("eaf_exp", np.nan)
             if pd.isna(eaf1) or (0.42 <= eaf1 <= 0.58):
                 continue
@@ -305,7 +293,6 @@ def _harmonise(exp: pd.DataFrame, out: pd.DataFrame) -> pd.DataFrame:
             sign = -1.0
         else:
             continue
-        # Orient exposure effect positively for cleaner scatter plotting
         if b1 < 0:
             b1, b2 = -b1, -b2 * sign
         else:
@@ -334,8 +321,8 @@ def ivw_mre(bx: np.ndarray, by: np.ndarray, sy: np.ndarray) -> Tuple[float, floa
     return b_ivw, se_mre, pval, q, q_p
 
 
-def weighted_median_mr(bx: np.ndarray, by: np.ndarray, sx: np.ndarray, sy: np.ndarray, n_boot: int = 500) -> Tuple[float, float, float]:
-    """Weighted median MR estimator with parametric bootstrap SE."""
+def weighted_median_mr(bx: np.ndarray, by: np.ndarray, sx: np.ndarray, sy: np.ndarray, n_boot: int = 1000) -> Tuple[float, float, float]:
+    """Weighted median MR estimator with fixed-seed parametric bootstrap SE."""
     def _wm(x, y, s_x, s_y):
         ratio = y / x
         se_r = np.sqrt((s_y ** 2) / (x ** 2) + ((y ** 2) * (s_x ** 2)) / (x ** 4))
@@ -377,14 +364,30 @@ def mr_egger(bx: np.ndarray, by: np.ndarray, sy: np.ndarray) -> Tuple[float, flo
     return slope_b, slope_se, slope_p, int_b, int_se, int_p
 
 
+def run_loo_ivw(harm: pd.DataFrame) -> Tuple[pd.DataFrame, int]:
+    """Compute Leave-One-Out IVW across every SNP live."""
+    bx = harm["beta_exp"].values
+    by = harm["beta_out"].values
+    sy = harm["se_out"].values
+    rows = []
+    for i in range(len(harm)):
+        mask = np.ones(len(harm), dtype=bool)
+        mask[i] = False
+        b_i, se_i, p_i, _, _ = ivw_mre(bx[mask], by[mask], sy[mask])
+        rows.append({"SNP": harm.iloc[i]["SNP"], "b": b_i, "se": se_i, "p": p_i})
+    loo_df = pd.DataFrame(rows)
+    return loo_df, int((loo_df["p"] < 0.05).sum())
+
+
+# ---------------------------------------------------------------------------
+# Mode 1: Live GWAS file streaming + clumping + harmonisation + MR
+# ---------------------------------------------------------------------------
 def _run_live_gwas_mr(
     cfg: RunConfig,
     hormone: HormoneSpec,
     phenotype: PhenotypeSpec,
     sex: str,
 ) -> MRResult:
-    # Stream exposure up to suggestive 1e-5 so oligogenic hormones (e.g. cortisol)
-    # seamlessly report both genome-wide P < 5e-8 Wald ratio and suggestive P < 1e-5 IVW
     read_thr = max(cfg.pval_threshold, 1e-5)
     exp_df = _read_gwas(cfg.paths.exposure_gwas_path, max_pval=read_thr)
     if exp_df.empty:
@@ -414,7 +417,6 @@ def _run_live_gwas_mr(
             mode_note=f"No instrument SNPs matched outcome GWAS {cfg.paths.outcome_gwas_path.name}.",
         )
 
-    # Support chr:pos matching if outcome used Neale UKB chr:pos IDs
     if not set(pool_exp["SNP"]).intersection(set(out_df["SNP"])) and "chr" in out_df.columns and "chr" in pool_exp.columns:
         pool_exp = pool_exp.dropna(subset=["pos"]).copy()
         pool_exp["SNP"] = pool_exp["chr"].astype(str) + ":" + pool_exp["pos"].astype(int).astype(str)
@@ -426,11 +428,10 @@ def _run_live_gwas_mr(
     if harm.empty:
         return MRResult(
             status="unavailable",
-            mode_note="Zero harmonised SNPs overlapped between exposure and outcome GWAS.",
+            mode_note="No harmonised SNPs matched between exposure and outcome GWAS.",
         )
 
     forest: List[MRRow] = []
-    # Include genome-wide Wald ratio when K=1..2 at P < 5e-8
     if 1 <= len(harm_gw) < 3 and len(harm) > len(harm_gw):
         if len(harm_gw) == 1:
             r0 = harm_gw.iloc[0]
@@ -448,11 +449,7 @@ def _run_live_gwas_mr(
                       bg, sg, bg - 1.96 * sg, bg + 1.96 * sg, pg, len(harm_gw))
             )
 
-    bx = harm["beta_exp"].values
-    sx = harm["se_exp"].values
-    by = harm["beta_out"].values
-    sy = harm["se_out"].values
-
+    bx, sx, by, sy = harm["beta_exp"].values, harm["se_exp"].values, harm["beta_out"].values, harm["se_out"].values
     used_thr = 1e-5 if len(clumped_gw) < 3 else cfg.pval_threshold
     thr_tag = f" (P < {used_thr:.0e}, K = {len(harm)})" if len(clumped_gw) < 3 else ""
 
@@ -462,24 +459,14 @@ def _run_live_gwas_mr(
         p_ivw = float(2.0 * stats.norm.sf(abs(b_ivw / se_ivw)))
         b_wm = se_wm = p_wm = np.nan
         b_eg = se_eg = p_eg = int_eg = int_se = int_p = np.nan
-        loo_df = None
-        loo_sig = None
+        loo_df, loo_sig = None, None
         forest.append(MRRow(hormone.display_name, f"Wald ratio{thr_tag}", "beta", b_ivw, se_ivw,
                             b_ivw - 1.96 * se_ivw, b_ivw + 1.96 * se_ivw, p_ivw, 1, is_primary=True))
     else:
-        b_ivw, se_ivw, p_ivw, q, q_p = ivw_mre(bx, by, sy)
+        b_ivw, se_ivw, p_ivw, _, _ = ivw_mre(bx, by, sy)
         b_wm, se_wm, p_wm = weighted_median_mr(bx, by, sx, sy)
         b_eg, se_eg, p_eg, int_eg, int_se, int_p = mr_egger(bx, by, sy)
-
-        loo_rows = []
-        for i in range(len(harm)):
-            mask = np.ones(len(harm), dtype=bool)
-            mask[i] = False
-            b_i, se_i, p_i, _, _ = ivw_mre(bx[mask], by[mask], sy[mask])
-            loo_rows.append({"SNP": harm.iloc[i]["SNP"], "b": b_i, "se": se_i, "p": p_i})
-        loo_df = pd.DataFrame(loo_rows)
-        loo_sig = int((loo_df["p"] < 0.05).sum())
-
+        loo_df, loo_sig = run_loo_ivw(harm)
         forest.extend([
             MRRow(hormone.display_name, f"IVW (random effects){thr_tag}", "beta", b_ivw, se_ivw,
                   b_ivw - 1.96 * se_ivw, b_ivw + 1.96 * se_ivw, p_ivw, len(harm), is_primary=True),
@@ -527,149 +514,195 @@ def _run_live_gwas_mr(
 
 
 # ---------------------------------------------------------------------------
-# Cached Biobank MR loader (FinnGen R13 + UKB MRlap + Liability Meta)
+# Mode 2: Live MR computed from bundled 1000G-EUR harmonised MR SNPs
+#         (ZERO cached results — every IVW, WM, Egger, LOO, Meta run live!)
 # ---------------------------------------------------------------------------
-def _run_cached_mr(
+_BUNDLED_SNP_FILES: Dict[Tuple[str, str, str], Dict[str, str]] = {
+    ("bioavailable_testosterone", "insomnia", "female"): {
+        "finngen_0.01": "bioavailable_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
+        "finngen_0.001": "bioavailable_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+        "ukb": "bioavailable_t_female__ukb_female_insomnia.tsv.gz",
+    },
+    ("total_testosterone", "insomnia", "female"): {
+        "finngen_0.01": "total_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
+        "finngen_0.001": "total_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+        "ukb": "total_t_female__ukb_female_insomnia.tsv.gz",
+    },
+    ("shbg", "insomnia", "female"): {
+        "finngen_0.001": "shbg_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
+        "ukb": "shbg_female__ukb_female_insomnia.tsv.gz",
+    },
+    ("cortisol", "mood_depression", "female"): {
+        "finngen_0.001": "cortisol__finngen_r13_depression.tsv.gz",
+        "ukb": "cortisol__ukb_female_depression.tsv.gz",
+    },
+}
+
+
+def _pick_bundled_snp_file(mr_dir: Path, hkey: str, pkey: str, sex: str, clump_r2: float) -> Tuple[Optional[Path], Optional[Path], str]:
+    spec = _BUNDLED_SNP_FILES.get((hkey, pkey, sex))
+    if not spec:
+        return None, None, ""
+    r2_key = "finngen_0.01" if (clump_r2 >= 0.005 and "finngen_0.01" in spec) else "finngen_0.001"
+    fg_p = mr_dir / spec[r2_key] if r2_key in spec else None
+    ukb_p = mr_dir / spec["ukb"] if "ukb" in spec else None
+    if fg_p is not None and not fg_p.exists():
+        fg_p = None
+    if ukb_p is not None and not ukb_p.exists():
+        ukb_p = None
+    r2_lbl = "r² < 0.01" if r2_key == "finngen_0.01" else "r² < 0.001"
+    return fg_p, ukb_p, r2_lbl
+
+
+def _run_live_bundled_snps_mr(
     cfg: RunConfig,
     hormone: HormoneSpec,
     phenotype: PhenotypeSpec,
     sex: str,
 ) -> MRResult:
-    cache = cfg.paths.data_cache_dir
-    if not cache or not (cache / "mr_r13_forward.tsv").exists():
+    mr_dir = cfg.paths.mr_snps_dir
+    if not mr_dir or not mr_dir.exists():
         return MRResult(
             status="unavailable",
-            mode_note="No cached MR tables found and no --exposure-gwas / --outcome-gwas supplied.",
+            mode_note="No MR SNP directory found and no --exposure-gwas / --outcome-gwas supplied.",
         )
 
-    r13 = pd.read_csv(cache / "mr_r13_forward.tsv", sep="\t")
-    mrl = pd.read_csv(cache / "mr_validation_mrlap.tsv", sep="\t") if (cache / "mr_validation_mrlap.tsv").exists() else pd.DataFrame()
-    ldsc = pd.read_csv(cache / "mr_r13_ldsc.tsv", sep="\t") if (cache / "mr_r13_ldsc.tsv").exists() else pd.DataFrame()
-    loo_all = pd.read_csv(cache / "mr_r13_loo.tsv", sep="\t") if (cache / "mr_r13_loo.tsv").exists() else pd.DataFrame()
-
-    exp_label = hormone.mr_exposure_names.get(sex)
-    if not exp_label or exp_label not in set(r13["exposure"]):
+    fg_p, ukb_p, r2_lbl = _pick_bundled_snp_file(mr_dir, hormone.key, phenotype.key, sex, cfg.clump_r2)
+    if fg_p is None and ukb_p is None:
         return MRResult(
             status="unavailable",
             mode_note=(
-                f"No pre-computed MR GWAS cache for ({hormone.key}, {phenotype.key}, {sex}). "
-                f"Supply --exposure-gwas and --outcome-gwas to run live two-sample MR."
+                f"No bundled harmonised MR SNPs for ({hormone.key}, {phenotype.key}, {sex}). "
+                f"Supply --exposure-gwas and --outcome-gwas (or --download-exposure / --download-outcome) to run live MR."
             ),
         )
 
-    # Pick best matching outcome from phenotype registry
-    avail_outs = set(r13["outcome"])
-    out_label = next((o for o in phenotype.outcome_cache_names if o in avail_outs), None)
-    if not out_label:
-        return MRResult(
-            status="unavailable",
-            mode_note=(
-                f"Phenotype '{phenotype.key}' is not in the local FinnGen R13 MR cache. "
-                f"Supply --exposure-gwas and --outcome-gwas to run live two-sample MR."
-            ),
-        )
-
-    # Liability-scale conversion factor matching Figure 5
+    # Liability-scale conversion factor (FinnGen R13 prevalence K = 0.103719 for insomnia)
+    use_liability = (phenotype.key == "insomnia")
     k_fg = phenotype.finngen_prevalence or 0.103719
-    logor_to_liab = float(k_fg * (1.0 - k_fg) / stats.norm.pdf(stats.norm.isf(k_fg)))
-    sd_ukb_f = 0.8895
+    logor_to_liab = float(k_fg * (1.0 - k_fg) / stats.norm.pdf(stats.norm.isf(k_fg))) if use_liability else 1.0
+    sd_ukb_f = 0.8895 if use_liability else 1.0
+    scale_name = "liability_sd" if use_liability else "beta"
 
-    ukb_tag = phenotype.ukb_out_tag_by_sex.get(sex)
-
-    # Build primary + comparator hormone rows (so BioT / TotalT / SHBG appear side-by-side)
     ordered_specs: List[HormoneSpec] = [hormone]
     for ck in hormone.comparator_hormones:
-        if ck in HORMONE_CATALOG and HORMONE_CATALOG[ck].mr_exposure_names.get(sex) in set(r13["exposure"]):
+        if ck in HORMONE_CATALOG and _pick_bundled_snp_file(mr_dir, ck, phenotype.key, sex, cfg.clump_r2)[0] is not None:
             ordered_specs.append(HORMONE_CATALOG[ck])
 
     forest_rows: List[MRRow] = []
-    primary_ivw_row = None
-    primary_meta = (None, None, None)
+    primary_stats: Dict[str, Any] = {}
+    scatter_df: Optional[pd.DataFrame] = None
+    scatter_methods: Dict[str, Tuple[float, float, float]] = {}
+    loo_df: Optional[pd.DataFrame] = None
+    loo_frac: Optional[str] = None
+    primary_r2_lbl = r2_lbl
 
     for s_idx, hspec in enumerate(ordered_specs):
-        elbl = hspec.mr_exposure_names[sex]
-        sub_r13 = r13[(r13["exposure"] == elbl) & (r13["outcome"] == out_label) & (r13["clump_r2"] == 0.001)]
-        if sub_r13.empty:
+        h_fg_p, h_ukb_p, h_r2_lbl = _pick_bundled_snp_file(mr_dir, hspec.key, phenotype.key, sex, cfg.clump_r2)
+        if h_fg_p is None:
             continue
-        r_ivw = sub_r13[(sub_r13["subset"] == "All") & (sub_r13["method"] == "IVW")].iloc[0]
 
-        b_fg = float(r_ivw["b"]) * logor_to_liab
-        se_fg = float(r_ivw["se"]) * logor_to_liab
-        p_fg = float(r_ivw["pval"])
-        nsnp_fg = int(r_ivw["nsnp"])
+        df_fg = pd.read_csv(h_fg_p, sep="\t")
+        bx = df_fg["beta_exp"].values.astype(float)
+        sx = df_fg["se_exp"].values.astype(float)
+        by = df_fg["beta_out"].values.astype(float)
+        sy = df_fg["se_out"].values.astype(float)
+
+        b_ivw, se_ivw, p_ivw, q_val, q_p = ivw_mre(bx, by, sy)
+        b_wm, se_wm, p_wm = weighted_median_mr(bx, by, sx, sy)
+        b_eg, se_eg, p_eg, int_eg, int_se, int_p = mr_egger(bx, by, sy)
+
+        b_fg_sc = b_ivw * logor_to_liab
+        se_fg_sc = se_ivw * logor_to_liab
+        nsnp_fg = len(df_fg)
 
         if s_idx == 0:
-            primary_ivw_row = r_ivw
+            primary_r2_lbl = h_r2_lbl
+            loo_df, loo_sig = run_loo_ivw(df_fg)
+            loo_frac = f"{loo_sig}/{nsnp_fg}"
+            scatter_df = df_fg[["SNP", "beta_exp", "se_exp", "beta_out", "se_out"]].copy()
+            scatter_methods = {"IVW": (b_ivw, 0.0, p_ivw)}
+            if not np.isnan(b_wm):
+                scatter_methods["Weighted median"] = (b_wm, 0.0, p_wm)
+            if not np.isnan(b_eg):
+                scatter_methods["MR-Egger"] = (b_eg, int_eg, p_eg)
+            primary_stats = {
+                "beta": b_ivw,
+                "se": se_ivw,
+                "pval": p_ivw,
+                "or": float(np.exp(b_ivw)),
+                "or_lo": float(np.exp(b_ivw - 1.96 * se_ivw)),
+                "or_hi": float(np.exp(b_ivw + 1.96 * se_ivw)),
+                "nsnp": nsnp_fg,
+                "egger_int_p": None if np.isnan(int_p) else int_p,
+            }
 
         forest_rows.append(
             MRRow(
                 group=hspec.display_name,
-                label=f"{out_label.replace(' Insomnia', '')}",
-                scale="liability_sd",
-                beta=b_fg,
-                se=se_fg,
-                ci_lo=b_fg - 1.96 * se_fg,
-                ci_hi=b_fg + 1.96 * se_fg,
-                pval=p_fg,
+                label=f"FinnGen R13 IVW ({h_r2_lbl}, K = {nsnp_fg})",
+                scale=scale_name,
+                beta=b_fg_sc,
+                se=se_fg_sc,
+                ci_lo=b_fg_sc - 1.96 * se_fg_sc,
+                ci_hi=b_fg_sc + 1.96 * se_fg_sc,
+                pval=p_ivw,
                 nsnp=nsnp_fg,
                 is_primary=(s_idx == 0),
-                extra={"or": float(r_ivw["OR"]), "or_lo": float(r_ivw["OR_lo"]), "or_hi": float(r_ivw["OR_hi"])},
+                extra={"or": float(np.exp(b_ivw)), "or_lo": float(np.exp(b_ivw - 1.96 * se_ivw)), "or_hi": float(np.exp(b_ivw + 1.96 * se_ivw))},
             )
         )
 
-        # Optional chr17 SHBG-exclusion sensitivity row for primary bioavailable T
-        if s_idx == 0 and hspec.key == "bioavailable_testosterone":
-            r_ns_df = sub_r13[(sub_r13["subset"] == "Excl. chr17 SHBG +-2Mb") & (sub_r13["method"] == "IVW")]
-            if not r_ns_df.empty:
-                r_ns = r_ns_df.iloc[0]
-                b_ns = float(r_ns["b"]) * logor_to_liab
-                se_ns = float(r_ns["se"]) * logor_to_liab
+        # Live chr17 SHBG +-2 Mb exclusion sensitivity for primary bioavailable T
+        if s_idx == 0 and hspec.key == "bioavailable_testosterone" and "in_chr17_shbg_2mb" in df_fg.columns:
+            sub_ns = df_fg[~df_fg["in_chr17_shbg_2mb"].astype(bool)]
+            if len(sub_ns) >= 3:
+                b_ns, se_ns, p_ns, _, _ = ivw_mre(sub_ns["beta_exp"].values, sub_ns["beta_out"].values, sub_ns["se_out"].values)
                 forest_rows.append(
                     MRRow(
                         group=hspec.display_name,
-                        label="FinnGen R13 (excl. chr17 SHBG)",
-                        scale="liability_sd",
-                        beta=b_ns,
-                        se=se_ns,
-                        ci_lo=b_ns - 1.96 * se_ns,
-                        ci_hi=b_ns + 1.96 * se_ns,
-                        pval=float(r_ns["pval"]),
-                        nsnp=int(r_ns["nsnp"]),
+                        label=f"FinnGen R13 excl. chr17 SHBG (K = {len(sub_ns)})",
+                        scale=scale_name,
+                        beta=b_ns * logor_to_liab,
+                        se=se_ns * logor_to_liab,
+                        ci_lo=(b_ns - 1.96 * se_ns) * logor_to_liab,
+                        ci_hi=(b_ns + 1.96 * se_ns) * logor_to_liab,
+                        pval=p_ns,
+                        nsnp=len(sub_ns),
                     )
                 )
 
-        # UKB sex-matched MRlap + Independent-cohort meta-analysis
-        if not mrl.empty and hspec.mr_exp_tag and ukb_tag:
-            sub_mrl = mrl[(mrl["exp_tag"] == hspec.mr_exp_tag) & (mrl["out_tag"] == ukb_tag)]
-            if not sub_mrl.empty:
-                rm = sub_mrl.iloc[0]
-                b_uk = float(rm["alpha_mrlap_raw"]) / sd_ukb_f
-                se_uk = float(rm["se_mrlap_raw"]) / sd_ukb_f
-                p_uk = float(rm["p_mrlap"])
-                forest_rows.append(
-                    MRRow(
-                        group=hspec.display_name,
-                        label=f"UKB {sex.capitalize()} (MRlap)",
-                        scale="liability_sd",
-                        beta=b_uk,
-                        se=se_uk,
-                        ci_lo=b_uk - 1.96 * se_uk,
-                        ci_hi=b_uk + 1.96 * se_uk,
-                        pval=p_uk,
-                        nsnp=int(rm["nsnp"]),
-                    )
+        # Live UK Biobank female MR + cross-cohort fixed-effects meta-analysis
+        if h_ukb_p is not None and h_ukb_p.exists():
+            df_uk = pd.read_csv(h_ukb_p, sep="\t")
+            b_u, se_u, p_u, _, _ = ivw_mre(df_uk["beta_exp"].values.astype(float), df_uk["beta_out"].values.astype(float), df_uk["se_out"].values.astype(float))
+            b_uk_sc = b_u / sd_ukb_f
+            se_uk_sc = se_u / sd_ukb_f
+            forest_rows.append(
+                MRRow(
+                    group=hspec.display_name,
+                    label=f"UKB {sex.capitalize()} IVW (K = {len(df_uk)})",
+                    scale=scale_name,
+                    beta=b_uk_sc,
+                    se=se_uk_sc,
+                    ci_lo=b_uk_sc - 1.96 * se_uk_sc,
+                    ci_hi=b_uk_sc + 1.96 * se_uk_sc,
+                    pval=p_u,
+                    nsnp=len(df_uk),
                 )
-                w1, w2 = 1.0 / (se_fg ** 2), 1.0 / (se_uk ** 2)
-                b_mt = float((w1 * b_fg + w2 * b_uk) / (w1 + w2))
+            )
+            if use_liability:
+                w1, w2 = 1.0 / (se_fg_sc ** 2), 1.0 / (se_uk_sc ** 2)
+                b_mt = float((w1 * b_fg_sc + w2 * b_uk_sc) / (w1 + w2))
                 se_mt = float(1.0 / np.sqrt(w1 + w2))
                 p_mt = float(2.0 * stats.norm.sf(abs(b_mt / se_mt)))
                 if s_idx == 0:
-                    primary_meta = (b_mt, se_mt, p_mt)
+                    primary_stats["meta"] = (b_mt, se_mt, p_mt)
                 forest_rows.append(
                     MRRow(
                         group=hspec.display_name,
-                        label="Combined meta-analysis",
-                        scale="liability_sd",
+                        label="Combined liability meta-analysis",
+                        scale=scale_name,
                         beta=b_mt,
                         se=se_mt,
                         ci_lo=b_mt - 1.96 * se_mt,
@@ -678,47 +711,6 @@ def _run_cached_mr(
                         is_meta=True,
                     )
                 )
-
-    # Scatter SNP data + methods for primary exposure
-    scatter_df = None
-    scatter_methods: Dict[str, Tuple[float, float, float]] = {}
-    sub_prim = r13[(r13["exposure"] == exp_label) & (r13["outcome"] == out_label) & (r13["clump_r2"] == 0.001) & (r13["subset"] == "All")]
-    for m_name in ("IVW", "Weighted median", "MR-Egger"):
-        mr_sub = sub_prim[sub_prim["method"] == m_name]
-        if not mr_sub.empty:
-            row = mr_sub.iloc[0]
-            intercept = float(row["egger_int"]) if (m_name == "MR-Egger" and pd.notna(row["egger_int"])) else 0.0
-            scatter_methods[m_name] = (float(row["b"]), intercept, float(row["pval"]))
-
-    if cfg.paths.mr_r13_cache_dir and hormone.key == "bioavailable_testosterone" and sex == "female":
-        sc_p = cfg.paths.mr_r13_cache_dir / "univ_harm_BioT_FG_R13.tsv"
-        if sc_p.exists():
-            raw_sc = pd.read_csv(sc_p, sep="\t")
-            scatter_df = pd.DataFrame({
-                "SNP": raw_sc["SNP"],
-                "beta_exp": raw_sc["beta_BioT"].abs(),
-                "se_exp": raw_sc["se_BioT"],
-                "beta_out": np.where(raw_sc["beta_BioT"] < 0, -raw_sc["beta_FG_R13"], raw_sc["beta_FG_R13"]),
-                "se_out": raw_sc["se_FG_R13"],
-            })
-
-    # LOO & LDSC diagnostics
-    loo_sub = loo_all[(loo_all["exposure"] == exp_label) & (loo_all["outcome"] == out_label)] if not loo_all.empty else pd.DataFrame()
-    loo_frac = None
-    if not loo_sub.empty:
-        loo_valid = loo_sub[loo_sub["SNP"] != "All"]
-        if not loo_valid.empty:
-            loo_frac = f"{int((loo_valid['p'] < 0.05).sum())}/{len(loo_valid)}"
-
-    ldsc_rg = ldsc_rg_p = ldsc_int = ldsc_int_p = None
-    if not ldsc.empty:
-        ls = ldsc[(ldsc["exposure"] == exp_label) & (ldsc["outcome"] == out_label)]
-        if not ls.empty:
-            lr = ls.iloc[0]
-            ldsc_rg = float(lr["rg"])
-            ldsc_rg_p = float(lr["rg_p"])
-            ldsc_int = float(lr["gcov_int"])
-            ldsc_int_p = float(lr["gcov_int_p"])
 
     summary_df = pd.DataFrame([
         {
@@ -736,31 +728,27 @@ def _run_cached_mr(
         for r in forest_rows
     ])
 
+    meta_tup = primary_stats.get("meta", (None, None, None))
     return MRResult(
-        status="completed_cached",
-        mode_note=f"Two-sample MR: {out_label} (1000G EUR, r\u00b2 < 0.001, 10 Mb) + UKB {sex}.",
-        primary_beta=float(primary_ivw_row["b"]) if primary_ivw_row is not None else None,
-        primary_se=float(primary_ivw_row["se"]) if primary_ivw_row is not None else None,
-        primary_pval=float(primary_ivw_row["pval"]) if primary_ivw_row is not None else None,
-        primary_or=float(primary_ivw_row["OR"]) if primary_ivw_row is not None else None,
-        primary_or_lo=float(primary_ivw_row["OR_lo"]) if primary_ivw_row is not None else None,
-        primary_or_hi=float(primary_ivw_row["OR_hi"]) if primary_ivw_row is not None else None,
-        primary_nsnp=int(primary_ivw_row["nsnp"]) if primary_ivw_row is not None else None,
-        meta_beta=primary_meta[0],
-        meta_se=primary_meta[1],
-        meta_pval=primary_meta[2],
-        egger_intercept_p=float(primary_ivw_row["egger_int_p"]) if (primary_ivw_row is not None and pd.notna(primary_ivw_row["egger_int_p"])) else None,
-        presso_outliers=int(primary_ivw_row["presso_n_outliers"]) if (primary_ivw_row is not None and pd.notna(primary_ivw_row["presso_n_outliers"])) else None,
+        status="completed_live",
+        mode_note=f"Live two-sample MR computed from cleaned 1000G-EUR MR SNPs ({primary_r2_lbl}, K = {primary_stats.get('nsnp')}, zero caching).",
+        primary_beta=primary_stats.get("beta"),
+        primary_se=primary_stats.get("se"),
+        primary_pval=primary_stats.get("pval"),
+        primary_or=primary_stats.get("or"),
+        primary_or_lo=primary_stats.get("or_lo"),
+        primary_or_hi=primary_stats.get("or_hi"),
+        primary_nsnp=primary_stats.get("nsnp"),
+        meta_beta=meta_tup[0],
+        meta_se=meta_tup[1],
+        meta_pval=meta_tup[2],
+        egger_intercept_p=primary_stats.get("egger_int_p"),
         loo_sig_fraction=loo_frac,
-        ldsc_rg=ldsc_rg,
-        ldsc_rg_p=ldsc_rg_p,
-        ldsc_gcov_int=ldsc_int,
-        ldsc_gcov_int_p=ldsc_int_p,
         forest_rows=forest_rows,
         scatter_df=scatter_df,
         scatter_methods=scatter_methods,
-        scatter_title=f"{hormone.short_name} ({sex}) \u2192 {out_label} (K = {int(primary_ivw_row['nsnp'])})" if primary_ivw_row is not None else "",
-        loo_df=loo_sub if not loo_sub.empty else None,
+        scatter_title=f"{hormone.short_name} ({sex}) \u2192 {phenotype.short_name} (K = {primary_stats.get('nsnp')})",
+        loo_df=loo_df,
         summary_table=summary_df,
     )
 
@@ -771,7 +759,7 @@ def run_mr_stage(
     phenotype: PhenotypeSpec,
     sex: str,
 ) -> MRResult:
-    """Execute Stage 1 (live custom GWAS if supplied, otherwise cached Biobank MR)."""
+    """Execute Stage 1 100% live (from raw/mini GWAS files or bundled harmonised MR SNPs)."""
     if cfg.skip_mr:
         return MRResult(
             status="unavailable",
@@ -779,4 +767,4 @@ def run_mr_stage(
         )
     if cfg.paths.exposure_gwas_path and cfg.paths.outcome_gwas_path:
         return _run_live_gwas_mr(cfg, hormone, phenotype, sex)
-    return _run_cached_mr(cfg, hormone, phenotype, sex)
+    return _run_live_bundled_snps_mr(cfg, hormone, phenotype, sex)
