@@ -27,7 +27,7 @@ class HormoneSpec:
     synthesis_genes: Tuple[str, ...] # Core biosynthetic pathway genes
     primary_source_tissues: Tuple[str, ...]
     mr_exposure_names: Dict[str, str] = field(default_factory=dict)  # sex -> exposure label in MR cache
-    mr_exp_tag: Optional[str] = None                                 # tag in MRlap cache
+    mr_exp_tag: Optional[str] = None                                 # exposure tag in MVMR tables
     comparator_hormones: Tuple[str, ...] = ()                        # related fractions for forest panel
     aliases: Tuple[str, ...] = ()
 

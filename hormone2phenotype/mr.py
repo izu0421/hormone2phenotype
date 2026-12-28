@@ -9,10 +9,9 @@ summary caches:
      QC, multiplicative random-effects IVW, Weighted Median (bootstrap),
      MR-Egger + intercept, Cochran's Q, F-statistics, and Leave-One-Out IVW.
   2. Live bundled harmonised MR SNPs mode (`data/mr_snps/*.tsv.gz`):
-     Loads the cleaned 1000G-EUR clumped & harmonised SNP tables uploaded to
-     GitHub and computes IVW, Weighted Median, MR-Egger, chr17 SHBG sensitivity,
-     Leave-One-Out IVW, liability-scale transformation, and FinnGen R13 +
-     UK Biobank Female meta-analysis live from scratch on every run.
+     Loads the cleaned 1000G-EUR (`r² < 0.01`, 10 Mb) harmonised SNP tables
+     uploaded to GitHub and computes IVW, Weighted Median, MR-Egger,
+     Leave-One-Out IVW, and multivariable MR live from scratch on every run.
 """
 
 from __future__ import annotations
@@ -364,6 +363,20 @@ def mr_egger(bx: np.ndarray, by: np.ndarray, sy: np.ndarray) -> Tuple[float, flo
     return slope_b, slope_se, slope_p, int_b, int_se, int_p
 
 
+def mvmr_ivw_mre(B_exp: np.ndarray, by: np.ndarray, sy: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Multiplicative random-effects multivariable MR IVW."""
+    w = 1.0 / (sy ** 2)
+    XtW = B_exp.T * w
+    cov_inv = np.linalg.pinv(XtW @ B_exp)
+    beta = cov_inv @ (XtW @ by)
+    resid = by - B_exp @ beta
+    df = max(len(by) - B_exp.shape[1], 1)
+    phi = max(1.0, float(np.sum(w * resid ** 2) / df))
+    se = np.sqrt(np.diag(cov_inv) * phi)
+    pval = 2.0 * stats.norm.sf(np.abs(beta / se))
+    return beta, se, pval
+
+
 def run_loo_ivw(harm: pd.DataFrame) -> Tuple[pd.DataFrame, int]:
     """Compute Leave-One-Out IVW across every SNP live."""
     bx = harm["beta_exp"].values
@@ -515,25 +528,17 @@ def _run_live_gwas_mr(
 
 # ---------------------------------------------------------------------------
 # Mode 2: Live MR computed from bundled 1000G-EUR harmonised MR SNPs
-#         (ZERO cached results — every IVW, WM, Egger, LOO, Meta run live!)
+#         (ZERO cached results — every IVW, WM, Egger, MVMR & LOO run live!)
 # ---------------------------------------------------------------------------
 _BUNDLED_SNP_FILES: Dict[Tuple[str, str, str], Dict[str, str]] = {
     ("bioavailable_testosterone", "insomnia", "female"): {
-        "finngen_0.01": "bioavailable_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
-        "finngen_0.001": "bioavailable_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
-        "ukb": "bioavailable_t_female__ukb_female_insomnia.tsv.gz",
+        "finngen": "bioavailable_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
     },
     ("total_testosterone", "insomnia", "female"): {
-        "finngen_0.01": "total_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
-        "finngen_0.001": "total_t_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
-        "ukb": "total_t_female__ukb_female_insomnia.tsv.gz",
-    },
-    ("shbg", "insomnia", "female"): {
-        "finngen_0.001": "shbg_female__finngen_r13_insomnia__r2_0.001.tsv.gz",
-        "ukb": "shbg_female__ukb_female_insomnia.tsv.gz",
+        "finngen": "total_t_female__finngen_r13_insomnia__r2_0.01.tsv.gz",
     },
     ("cortisol", "mood_depression", "female"): {
-        "finngen_0.001": "cortisol__finngen_r13_depression.tsv.gz",
+        "finngen": "cortisol__finngen_r13_depression.tsv.gz",
         "ukb": "cortisol__ukb_female_depression.tsv.gz",
     },
 }
@@ -543,14 +548,13 @@ def _pick_bundled_snp_file(mr_dir: Path, hkey: str, pkey: str, sex: str, clump_r
     spec = _BUNDLED_SNP_FILES.get((hkey, pkey, sex))
     if not spec:
         return None, None, ""
-    r2_key = "finngen_0.01" if (clump_r2 >= 0.005 and "finngen_0.01" in spec) else "finngen_0.001"
-    fg_p = mr_dir / spec[r2_key] if r2_key in spec else None
+    fg_p = mr_dir / spec["finngen"] if "finngen" in spec else None
     ukb_p = mr_dir / spec["ukb"] if "ukb" in spec else None
     if fg_p is not None and not fg_p.exists():
         fg_p = None
     if ukb_p is not None and not ukb_p.exists():
         ukb_p = None
-    r2_lbl = "r² < 0.01" if r2_key == "finngen_0.01" else "r² < 0.001"
+    r2_lbl = "r² < 0.01" if pkey == "insomnia" else "P < 1e-5"
     return fg_p, ukb_p, r2_lbl
 
 
@@ -577,12 +581,7 @@ def _run_live_bundled_snps_mr(
             ),
         )
 
-    # Liability-scale conversion factor (FinnGen R13 prevalence K = 0.103719 for insomnia)
-    use_liability = (phenotype.key == "insomnia")
-    k_fg = phenotype.finngen_prevalence or 0.103719
-    logor_to_liab = float(k_fg * (1.0 - k_fg) / stats.norm.pdf(stats.norm.isf(k_fg))) if use_liability else 1.0
-    sd_ukb_f = 0.8895 if use_liability else 1.0
-    scale_name = "liability_sd" if use_liability else "beta"
+    scale_name = "log_or" if phenotype.key == "insomnia" else "beta"
 
     ordered_specs: List[HormoneSpec] = [hormone]
     for ck in hormone.comparator_hormones:
@@ -611,9 +610,6 @@ def _run_live_bundled_snps_mr(
         b_ivw, se_ivw, p_ivw, q_val, q_p = ivw_mre(bx, by, sy)
         b_wm, se_wm, p_wm = weighted_median_mr(bx, by, sx, sy)
         b_eg, se_eg, p_eg, int_eg, int_se, int_p = mr_egger(bx, by, sy)
-
-        b_fg_sc = b_ivw * logor_to_liab
-        se_fg_sc = se_ivw * logor_to_liab
         nsnp_fg = len(df_fg)
 
         if s_idx == 0:
@@ -642,10 +638,10 @@ def _run_live_bundled_snps_mr(
                 group=hspec.display_name,
                 label=f"FinnGen R13 IVW ({h_r2_lbl}, K = {nsnp_fg})",
                 scale=scale_name,
-                beta=b_fg_sc,
-                se=se_fg_sc,
-                ci_lo=b_fg_sc - 1.96 * se_fg_sc,
-                ci_hi=b_fg_sc + 1.96 * se_fg_sc,
+                beta=b_ivw,
+                se=se_ivw,
+                ci_lo=b_ivw - 1.96 * se_ivw,
+                ci_hi=b_ivw + 1.96 * se_ivw,
                 pval=p_ivw,
                 nsnp=nsnp_fg,
                 is_primary=(s_idx == 0),
@@ -653,64 +649,64 @@ def _run_live_bundled_snps_mr(
             )
         )
 
-        # Live chr17 SHBG +-2 Mb exclusion sensitivity for primary bioavailable T
-        if s_idx == 0 and hspec.key == "bioavailable_testosterone" and "in_chr17_shbg_2mb" in df_fg.columns:
-            sub_ns = df_fg[~df_fg["in_chr17_shbg_2mb"].astype(bool)]
-            if len(sub_ns) >= 3:
-                b_ns, se_ns, p_ns, _, _ = ivw_mre(sub_ns["beta_exp"].values, sub_ns["beta_out"].values, sub_ns["se_out"].values)
+        # Pleiotropy-robust estimators and live FinnGen R13 MVMR for primary female androgen -> insomnia
+        if s_idx == 0 and phenotype.key == "insomnia":
+            if not np.isnan(b_wm):
                 forest_rows.append(
-                    MRRow(
-                        group=hspec.display_name,
-                        label=f"FinnGen R13 excl. chr17 SHBG (K = {len(sub_ns)})",
-                        scale=scale_name,
-                        beta=b_ns * logor_to_liab,
-                        se=se_ns * logor_to_liab,
-                        ci_lo=(b_ns - 1.96 * se_ns) * logor_to_liab,
-                        ci_hi=(b_ns + 1.96 * se_ns) * logor_to_liab,
-                        pval=p_ns,
-                        nsnp=len(sub_ns),
-                    )
+                    MRRow(hspec.display_name, f"Weighted median (K = {nsnp_fg})", scale_name,
+                          b_wm, se_wm, b_wm - 1.96 * se_wm, b_wm + 1.96 * se_wm, p_wm, nsnp_fg)
+                )
+            if not np.isnan(b_eg):
+                forest_rows.append(
+                    MRRow(hspec.display_name, f"MR-Egger (K = {nsnp_fg})", scale_name,
+                          b_eg, se_eg, b_eg - 1.96 * se_eg, b_eg + 1.96 * se_eg, p_eg, nsnp_fg)
+                )
+            if hspec.key == "bioavailable_testosterone":
+                for mv_lbl, mv_file, cols in [
+                    ("MVMR (BMI-adjusted)", "mvmr_BioT_BMI__finngen_r13_insomnia.tsv.gz", ["BioT", "BMI"]),
+                    ("MVMR (SHBG-adjusted)", "mvmr_BioT_SHBG__finngen_r13_insomnia.tsv.gz", ["BioT", "SHBG"]),
+                ]:
+                    mp = mr_dir / mv_file
+                    if mp.exists():
+                        dm = pd.read_csv(mp, sep="\t").dropna(subset=[f"beta_{c}" for c in cols] + ["beta_FG_R13", "se_FG_R13"])
+                        dm = dm[dm["se_FG_R13"] > 0]
+                        B_exp = np.column_stack([dm[f"beta_{c}"].values.astype(float) for c in cols])
+                        bm, sm, pm = mvmr_ivw_mre(B_exp, dm["beta_FG_R13"].values.astype(float), dm["se_FG_R13"].values.astype(float))
+                        forest_rows.append(
+                            MRRow(hspec.display_name, f"{mv_lbl} (K = {len(dm)})", scale_name,
+                                  float(bm[0]), float(sm[0]), float(bm[0] - 1.96 * sm[0]), float(bm[0] + 1.96 * sm[0]),
+                                  float(pm[0]), len(dm), is_meta=True)
+                        )
+        elif phenotype.key == "insomnia" and hspec.key == "total_testosterone":
+            mp = mr_dir / "mvmr_TotalT_SHBG__finngen_r13_insomnia.tsv.gz"
+            if mp.exists():
+                dm = pd.read_csv(mp, sep="\t").dropna(subset=["beta_TotalT", "beta_SHBG", "beta_FG_R13", "se_FG_R13"])
+                dm = dm[dm["se_FG_R13"] > 0]
+                B_exp = np.column_stack([dm["beta_TotalT"].values.astype(float), dm["beta_SHBG"].values.astype(float)])
+                bm, sm, pm = mvmr_ivw_mre(B_exp, dm["beta_FG_R13"].values.astype(float), dm["se_FG_R13"].values.astype(float))
+                forest_rows.append(
+                    MRRow(hspec.display_name, f"MVMR (SHBG-adjusted, K = {len(dm)})", scale_name,
+                          float(bm[0]), float(sm[0]), float(bm[0] - 1.96 * sm[0]), float(bm[0] + 1.96 * sm[0]),
+                          float(pm[0]), len(dm), is_meta=True)
                 )
 
-        # Live UK Biobank female MR + cross-cohort fixed-effects meta-analysis
+        # Independent UK Biobank outcome cohort (used only for non-UKB exposures such as CORNET cortisol)
         if h_ukb_p is not None and h_ukb_p.exists():
             df_uk = pd.read_csv(h_ukb_p, sep="\t")
             b_u, se_u, p_u, _, _ = ivw_mre(df_uk["beta_exp"].values.astype(float), df_uk["beta_out"].values.astype(float), df_uk["se_out"].values.astype(float))
-            b_uk_sc = b_u / sd_ukb_f
-            se_uk_sc = se_u / sd_ukb_f
             forest_rows.append(
                 MRRow(
                     group=hspec.display_name,
                     label=f"UKB {sex.capitalize()} IVW (K = {len(df_uk)})",
                     scale=scale_name,
-                    beta=b_uk_sc,
-                    se=se_uk_sc,
-                    ci_lo=b_uk_sc - 1.96 * se_uk_sc,
-                    ci_hi=b_uk_sc + 1.96 * se_uk_sc,
+                    beta=b_u,
+                    se=se_u,
+                    ci_lo=b_u - 1.96 * se_u,
+                    ci_hi=b_u + 1.96 * se_u,
                     pval=p_u,
                     nsnp=len(df_uk),
                 )
             )
-            if use_liability:
-                w1, w2 = 1.0 / (se_fg_sc ** 2), 1.0 / (se_uk_sc ** 2)
-                b_mt = float((w1 * b_fg_sc + w2 * b_uk_sc) / (w1 + w2))
-                se_mt = float(1.0 / np.sqrt(w1 + w2))
-                p_mt = float(2.0 * stats.norm.sf(abs(b_mt / se_mt)))
-                if s_idx == 0:
-                    primary_stats["meta"] = (b_mt, se_mt, p_mt)
-                forest_rows.append(
-                    MRRow(
-                        group=hspec.display_name,
-                        label="Combined liability meta-analysis",
-                        scale=scale_name,
-                        beta=b_mt,
-                        se=se_mt,
-                        ci_lo=b_mt - 1.96 * se_mt,
-                        ci_hi=b_mt + 1.96 * se_mt,
-                        pval=p_mt,
-                        is_meta=True,
-                    )
-                )
 
     summary_df = pd.DataFrame([
         {

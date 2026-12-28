@@ -227,7 +227,8 @@ def plot_mr_figure(
     axF.set_ylim(-0.7, n_rows - 0.1)
     axF.text(t_col1, n_rows - 0.02, "\u03b2 (95% CI)", fontsize=5.8, fontweight="bold", color=SLATE, va="bottom")
     axF.text(t_col2, n_rows - 0.02, "P", fontsize=5.8, fontweight="bold", color=SLATE, va="bottom")
-    scale_lbl = "Liability SD per SD exposure" if mr.forest_rows[0].scale == "liability_sd" else "Effect (\u03b2) per SD exposure"
+    scale_map = {"log_or": "Log-odds per SD exposure", "liability_sd": "Liability SD per SD exposure"}
+    scale_lbl = scale_map.get(mr.forest_rows[0].scale, "Effect (\u03b2) per SD exposure")
     axF.set_xlabel(scale_lbl, fontsize=6.4)
     axF.set_title(f"a   Causal MR: {hormone.short_name} ({sex}) \u2192 {phenotype.short_name}",
                   loc="left", fontsize=7.6, fontweight="bold", color=NAVY, pad=10)
@@ -235,7 +236,7 @@ def plot_mr_figure(
     leg_f = [
         Line2D([], [], marker="s", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Protective"),
         Line2D([], [], marker="s", color="none", markerfacecolor=TEAL, markeredgecolor=NAVY, markersize=4.5, label="Risk-increasing"),
-        Line2D([], [], marker="D", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="Meta-analysis"),
+        Line2D([], [], marker="D", color="none", markerfacecolor=RED, markeredgecolor=NAVY, markersize=4.5, label="MVMR"),
         Line2D([], [], marker="s", color="none", markerfacecolor="white", markeredgecolor=NAVY, markersize=4.5, label="Null"),
     ]
     axF.legend(handles=leg_f, loc="upper center", bbox_to_anchor=(0.45, -0.20),
