@@ -50,8 +50,7 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
     tables_dir.mkdir(exist_ok=True)
 
     if verbose:
-        print(f"[hormone2phenotype] Query: hormone={hormone.display_name} | phenotype={phenotype.display_name} | sex={sex}")
-        print(f"[hormone2phenotype] Output: {cfg.out_dir}")
+        print(f"hormone2phenotype | {hormone.display_name} -> {phenotype.display_name} ({sex})")
 
     # Stage 1 — Causal genetics (MR)
     mr = run_mr_stage(cfg, hormone, phenotype, sex)
@@ -62,7 +61,12 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
     if mr.loo_df is not None:
         mr.loo_df.to_csv(tables_dir / "mr_loo_live.tsv", sep="\t", index=False)
     if verbose:
-        print(f"  [1/4 MR]          {mr.status} — {mr.mode_note}")
+        if mr.primary_or is not None and mr.primary_pval is not None:
+            print(f"  [1/4 MR]     OR = {mr.primary_or:.3f} (P = {mr.primary_pval:.3g}, K = {mr.primary_nsnp})")
+        elif mr.primary_beta is not None and mr.primary_pval is not None:
+            print(f"  [1/4 MR]     beta = {mr.primary_beta:+.3f} (P = {mr.primary_pval:.3g}, K = {mr.primary_nsnp})")
+        else:
+            print(f"  [1/4 MR]     {mr.status}")
 
     # Stage 2 — Hormone Cell Atlas source/target & ageing
     atlas = run_atlas_stage(cfg, hormone, phenotype, sex)
@@ -75,7 +79,8 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
     if atlas.adrenal_lmer is not None and not atlas.adrenal_lmer.empty:
         atlas.adrenal_lmer.to_csv(tables_dir / "adrenal_lmer_live.tsv", sep="\t", index=False)
     if verbose:
-        print(f"  [2/4 Atlas]       {atlas.status} — {atlas.mode_note}")
+        top_t = atlas.top_target_celltype or "n/a"
+        print(f"  [2/4 Atlas]  {atlas.n_tissues_expressing} tissues, {atlas.n_celltypes_expressing} cell types | top: {top_t}")
 
     # Optional Stage 2b — Live `hormone2cell` scoring on user or demo `.h5ad`
     h2c_res: Optional[Hormone2CellResult] = None
@@ -95,14 +100,20 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
         if h2c_res.hrc_all is not None and not h2c_res.hrc_all.empty:
             h2c_res.hrc_all.to_csv(tables_dir / "h2c_hrc_all.tsv", sep="\t", index=False)
         if verbose:
-            print(f"  [2b  h2c live]    {h2c_res.status} — {h2c_res.mode_note}")
+            if h2c_res.status == "completed":
+                print(f"  [2b  h2c]    {h2c_res.n_cells:,} cells scored ({len(h2c_res.tissues)} tissues)")
+            else:
+                print(f"  [2b  h2c]    {h2c_res.status}")
 
     # Stage 3 — AlphaGenome 2 cell-conditioned variant-to-gene circuit
     ag2 = run_alphagenome_stage(cfg, hormone, phenotype, sex)
     if ag2.curated_loci is not None:
         ag2.curated_loci.to_csv(tables_dir / "ag2_curated_loci.tsv", sep="\t", index=False)
     if verbose:
-        print(f"  [3/4 AlphaGenome] {ag2.status} — {ag2.mode_note}")
+        if ag2.enrichment_adrenal_or is not None:
+            print(f"  [3/4 AG2]    {ag2.n_variants} variants x {ag2.n_celltypes} pools | adrenal OR = {ag2.enrichment_adrenal_or:.1f} (P = {ag2.enrichment_adrenal_p:.3g})")
+        else:
+            print(f"  [3/4 AG2]    {ag2.status}")
 
     # Stage 4 — Publication-grade figures & HTML summary dashboard
     figs: Dict[str, Dict[str, Path]] = {}
@@ -184,7 +195,11 @@ def run_pipeline(cfg: RunConfig, verbose: bool = True) -> PipelineResult:
     json_p.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
 
     if verbose:
-        print(f"  [4/4 Figures]     Wrote {len(figs)} publication figures + {report_p.name}")
+        try:
+            out_disp = cfg.out_dir.relative_to(Path.cwd())
+        except ValueError:
+            out_disp = cfg.out_dir.name
+        print(f"  [4/4 Output] {len(figs)} figures + {report_p.name} -> {out_disp}")
 
     return PipelineResult(
         hormone=hormone,

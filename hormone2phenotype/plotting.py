@@ -52,7 +52,7 @@ TISSUE_COL = {
     "Hypothalamus": BLUE,
     "Ovary": PLUM,
     "Breast": MUTED,
-    "CerebralCortex": "#0277BD",
+    "CerebralCortex": MUTED,
     "Pituitary": PLUM,
 }
 TISSUE_LABEL = {
